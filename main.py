@@ -19,37 +19,37 @@ from as_monitor_gpu import asNvidiaGpuMonitor
 #--------------------
 
 # Ścieżka rzeczywistej lokalizacji blender.exe
-asBLENDER_PATH = Path(r"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe")
+as_BLENDER_PATH = Path(r"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe")
 
 # Ścieżka do renderu testowego
-asRENDER_PATH = Path(r"C:/as_MGR_projekt/as_MGR_Benchmark-repo/as_render/as_test.blend")
+as_RENDER_PATH = Path(r"C:/as_MGR_projekt/as_MGR_Benchmark-repo/as_render/as_test.blend")
 
 # Katalog wyników benchmarku
-asWYNIKI_PATH_DIR = Path(r"C:/as_MGR_projekt/as_MGR_Benchmark-repo/as_wyniki")
+as_WYNIKI_PATH_DIR = Path(r"C:/as_MGR_projekt/as_MGR_Benchmark-repo/as_wyniki")
 
 #Numer klatki do renderowania
-asNUMER_KLATKI = 1
+as_NUMER_KLATKI = 1
 
 #Ustawienie minimalnego numeru rendoerowanej klatki 
-asMINIMALNY_NUMER_KLATKI = 1
+as_MINIMALNY_NUMER_KLATKI = 1
 
 #Ustawienie maksymalnego numeru renderowanej klatki
-asMAKSYMALNY_NUMER_KLATKI = 100
+as_MAKSYMALNY_NUMER_KLATKI = 100
 
 #Liczba wykonanych pomiarów
-asLICZBA_WYKONYWANYCH_TESTOW = 2
+as_LICZBA_WYKONYWANYCH_TESTOW = 2
 
 #Czy wykonać render rozgrzewkowy przed pomiarem czasu renderowania (True/False)
-asROZGRZEWKA_ENABLED = True
+as_ROZGRZEWKA_ENABLED = True
 
 #Przerwa między kolejnymi pomiarami w sekundach
-asPRZERWA_POMIEDZY_POMIARAMI = 5
+as_PRZERWA_POMIEDZY_POMIARAMI = 5
 
 #Indeks karty Nvidia. 0 oznacza pierwszą
-asGPU_INDEX = 0
+as_GPU_INDEX = 0
 
 #Czas pomiędzy pobieranymi próbkami GPU
-asINTERWAL_PROBKI = 0.5
+as_INTERWAL_PROBKI = 0.5
 
 #---------------------------------------------------------------------
 
@@ -59,38 +59,38 @@ asINTERWAL_PROBKI = 0.5
 def as_sprawdzenie_konfiguracji():
     """Sprawdza poprawność konfiguracji benchmarku, w tym ścieżki do plików i katalogów"""
 
-    if not asBLENDER_PATH.is_file():
-        raise FileNotFoundError(f"Nie znaleziono pliku blender.exe w ścieżce: {asBLENDER_PATH}")
+    if not as_BLENDER_PATH.is_file():
+        raise FileNotFoundError(f"Nie znaleziono pliku blender.exe w ścieżce: {as_BLENDER_PATH}")
     
-    if not asRENDER_PATH.is_file():
-        raise FileNotFoundError(f"Nie znaleziono pliku renderu testowego w ścieżce: {asRENDER_PATH}")
+    if not as_RENDER_PATH.is_file():
+        raise FileNotFoundError(f"Nie znaleziono pliku renderu testowego w ścieżce: {as_RENDER_PATH}")
 
-    if asLICZBA_WYKONYWANYCH_TESTOW <= 0:
+    if as_LICZBA_WYKONYWANYCH_TESTOW <= 0:
         raise ValueError("Liczba pomiarów musi być liczbą większą od 0.")
 
     if not (
-        asMINIMALNY_NUMER_KLATKI
-        <= asNUMER_KLATKI
-        <= asMAKSYMALNY_NUMER_KLATKI
+        as_MINIMALNY_NUMER_KLATKI
+        <= as_NUMER_KLATKI
+        <= as_MAKSYMALNY_NUMER_KLATKI
     ):
         raise ValueError(
             "Numer renderowanej klatki musi znajdować "
             f"się w zakresie od "
-            f"{asMINIMALNY_NUMER_KLATKI} do "
-            f"{asMAKSYMALNY_NUMER_KLATKI}."
+            f"{as_MINIMALNY_NUMER_KLATKI} do "
+            f"{as_MAKSYMALNY_NUMER_KLATKI}."
         )
     
-    if asPRZERWA_POMIEDZY_POMIARAMI < 0:
+    if as_PRZERWA_POMIEDZY_POMIARAMI < 0:
         raise ValueError("Przerwa między pomiarami nie może być liczbą ujemną.")
 
-    if asINTERWAL_PROBKI <= 0:
+    if as_INTERWAL_PROBKI <= 0:
         raise ValueError("Inetrwał monitorowania musi być większy niż 0.")
 
     print("Sprawdzenie dostępu do karty NVIDIA....")
 
     as_monitor = asNvidiaGpuMonitor(
-        as_gpu_index = asGPU_INDEX,
-        as_interwal_probki=asINTERWAL_PROBKI,
+        as_gpu_index = as_GPU_INDEX,
+        as_interwal_probki=as_INTERWAL_PROBKI,
     )
 
     as_dane_gpu = as_monitor.as_walidacja()
@@ -122,7 +122,7 @@ def as_utworz_katalog_sesji():
     )
 
     #Tworzenie katalogu sesji w katalogu wyników benchmarku
-    as_katalog_sesji = asWYNIKI_PATH_DIR / as_nazwa_sesji
+    as_katalog_sesji = as_WYNIKI_PATH_DIR / as_nazwa_sesji
 
     #Tworzenie katalogu sesji, jeśli nie istnieje
     as_katalog_sesji.mkdir(
@@ -140,19 +140,19 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
     """Uruchamia renderowanie sceny testowej oraz zwraca czas wykonywania renderu"""
 
     #Polecenie Blendera do uruchomienia renderowania sceny testowej w trybie batch (format blender.exe - b -f <numer_klatki> <scena_testowa.blend>)
-    command = [
-        str(asBLENDER_PATH),
+    as_command = [
+        str(as_BLENDER_PATH),
         "-b", 
-        str(asRENDER_PATH),
+        str(as_RENDER_PATH),
         "-f", 
-        str(asNUMER_KLATKI)
+        str(as_NUMER_KLATKI)
     ]
 
     print()
     print("=" * 60)
     print(f"Uruchamianie: {as_run_name}")
-    print(f"Scena testowa: {asRENDER_PATH}")
-    print(f"Numer renderowanej klatki: {asNUMER_KLATKI}")
+    print(f"Scena testowa: {as_RENDER_PATH}")
+    print(f"Numer renderowanej klatki: {as_NUMER_KLATKI}")
     print("=" * 60)
 
     #Wyczyszczenie monitora
@@ -160,21 +160,21 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
 
     if as_monitor_gpu:
         as_monitor = asNvidiaGpuMonitor(
-            as_gpu_index=asGPU_INDEX,
-            as_interwal_probki=asINTERWAL_PROBKI,
+            as_gpu_index=as_GPU_INDEX,
+            as_interwal_probki=as_INTERWAL_PROBKI,
         )
 
     #Pomiar czasu inicjalizacji wykonywania testu
     as_czas_startu = time.perf_counter()
 
     #Uruchamia Blender, czeka aż zakończy się render i zwraca obiekt z kodem zakończenia
-    as_wyniki_procesu = subprocess.Popen(command)
+    as_proces_blendera = subprocess.Popen(as_command)
 
     if as_monitor is not None:
         as_monitor.as_start()
 
     try:
-        as_kod_zwrotny = as_wyniki_procesu.wait()
+        as_kod_zwrotny = as_proces_blendera.wait()
     finally: 
         if as_monitor is not None:
             as_probki_gpu = as_monitor.as_stop()
@@ -216,7 +216,7 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
 def as_renderowanie_rozgrzewkowe():
     """Wykonuje render rozgrzewkowy bez zapisywania wyników do plisu CSV """
 
-    if not asROZGRZEWKA_ENABLED:
+    if not as_ROZGRZEWKA_ENABLED:
         print("Pomijanie renderu rozgrzewkowego.")
         return
 
@@ -236,11 +236,11 @@ def as_renderowanie_rozgrzewkowe():
         f"Rozgrzewka zakończona. Przechodzę do właściwego renderowania testowego."
     )
 
-    if asPRZERWA_POMIEDZY_POMIARAMI > 0:
+    if as_PRZERWA_POMIEDZY_POMIARAMI > 0:
         print (
-            f"Oczekiwanie {asPRZERWA_POMIEDZY_POMIARAMI} sekund przed rozpoczęciem testowego renderowania..."
+            f"Oczekiwanie {as_PRZERWA_POMIEDZY_POMIARAMI} sekund przed rozpoczęciem testowego renderowania..."
         )
-        time.sleep(asPRZERWA_POMIEDZY_POMIARAMI)
+        time.sleep(as_PRZERWA_POMIEDZY_POMIARAMI)
 #----------------------------------------------------------------
 
 #----------
@@ -248,29 +248,29 @@ def as_renderowanie_rozgrzewkowe():
 #----------
 def as_srednia_z_dostepnych_wartosci(as_probki, as_nazwa_pola):
 
-    as_wartosc = [
+    as_wartosci = [
         as_probka[as_nazwa_pola] for as_probka in as_probki if as_probka[as_nazwa_pola] is not None
     ]
 
-    if not as_wartosc:
+    if not as_wartosci:
         return None
 
-    return statistics.mean(as_wartosc)
+    return statistics.mean(as_wartosci)
 #-----------------------------------------------------------------------
 
 #-----------
 #Oblicza maksimum z dostępnych wartosci
 #-----------
-def as_maksimum_z_dostepncyh_wartosci(as_probki, as_nazwa_pola):
+def as_maksimum_z_dostepnych_wartosci(as_probki, as_nazwa_pola):
 
-    as_wartosc = [
+    as_wartosci = [
         as_probka[as_nazwa_pola] for as_probka in as_probki if as_probka[as_nazwa_pola] is not None
     ]
 
-    if not as_wartosc:
-        return
+    if not as_wartosci:
+        return None
 
-    return max(as_wartosc)
+    return max(as_wartosci)
 #----------------------------------------------------------------------
 
 #--------------
@@ -282,19 +282,19 @@ def as_oblicz_statystyki_gpu(as_probki):
         "sredni_pobor_mocy_w": as_srednia_z_dostepnych_wartosci(
             as_probki, "moc_w"
         ),
-        "maksymalny_pobor_mocy_w": as_maksimum_z_dostepncyh_wartosci(
+        "maksymalny_pobor_mocy_w": as_maksimum_z_dostepnych_wartosci(
             as_probki, "moc_w"
         ),
         "srednia_temperatura_c": as_srednia_z_dostepnych_wartosci(
             as_probki, "temperatura_c"
         ),
-        "maksymalna_temperatura_c": as_maksimum_z_dostepncyh_wartosci(
+        "maksymalna_temperatura_c": as_maksimum_z_dostepnych_wartosci(
             as_probki, "temperatura_c"
         ),
         "srednie_zuzycie_procent": as_srednia_z_dostepnych_wartosci(
-            as_probki, "wykorzystanie_gpu_procent"
+            as_probki, "srednie_zuzycie_procent"
         ),
-        "maksymalna_wykorzystanie_VRAM_mb": as_maksimum_z_dostepncyh_wartosci(
+        "maksymalne_wykorzystanie_vram_mb": as_maksimum_z_dostepnych_wartosci(
             as_probki, "wykorzystanie_pamieci_mb"
         ),
     }
@@ -343,7 +343,7 @@ def as_zapisz_probki_gpu(
                     as_probka["temperatura_c"], 1
                 ),
                 as_formatowanie_warunkowe(
-                    as_probka["wykorzystanie_gpu_procent"], 1
+                    as_probka["srednie_zuzycie_procent"], 1
                 ),
                 as_formatowanie_warunkowe(
                     as_probka["wykorzystanie_pamieci_mb"], 1
@@ -362,9 +362,9 @@ def as_seria_renderowania(as_katalog_sesji):
     # Lista przechowująca wyniki wszystkich pomiarów.
     as_wyniki = []
 
-    for as_numer_testu in range(1, asLICZBA_WYKONYWANYCH_TESTOW + 1):
+    for as_numer_testu in range(1, as_LICZBA_WYKONYWANYCH_TESTOW + 1):
         as_run_name = (
-            f"pomiar {as_numer_testu} z {asLICZBA_WYKONYWANYCH_TESTOW}"
+            f"pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}"
         )
 
         as_czas_renderowania, as_probki_gpu = as_renderowanie_blender(
@@ -395,15 +395,15 @@ def as_seria_renderowania(as_katalog_sesji):
             as_katalog_sesji=as_katalog_sesji
         )
 
-        as_podsumowanie_gpu_pojedynczego_renderu(as_wyniki)
+        as_podsumowanie_gpu_pojedynczego_renderu(as_wynik)
 
-        if as_numer_testu < asLICZBA_WYKONYWANYCH_TESTOW:  
+        if as_numer_testu < as_LICZBA_WYKONYWANYCH_TESTOW:  
             print(
-                f"Oczekiwanie {asPRZERWA_POMIEDZY_POMIARAMI} sekund przed kolejnym pomiarem..."
+                f"Oczekiwanie {as_PRZERWA_POMIEDZY_POMIARAMI} sekund przed kolejnym pomiarem..."
             )
 
             time.sleep(
-                asPRZERWA_POMIEDZY_POMIARAMI
+                as_PRZERWA_POMIEDZY_POMIARAMI
             )
 
     return as_wyniki
@@ -433,19 +433,19 @@ def as_podsumowanie_gpu_pojedynczego_renderu(as_wynik):
 
     as_wyswietlanie_warunkowe(
         "   Średnia temperatura",
-        as_wynik["srednia_temperatura_C"],
+        as_wynik["srednia_temperatura_c"],
         "°C"
     )
 
     as_wyswietlanie_warunkowe(
         "   Maksymalna temperatura",
-        as_wynik["maksymalna_temperatura_C"],
+        as_wynik["maksymalna_temperatura_c"],
         "°C"
     )
 
     as_wyswietlanie_warunkowe(
         "   Średnie wykorzystanie GPU",
-        as_wynik["wykorzystanie_gpu_procent"],
+        as_wynik["srednie_zuzycie_procent"],
         "%"
     )
 
@@ -529,26 +529,27 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
             as_writer.writerow([
                 as_wynik["as_numer_testu"],
                 as_wynik["as_data_testu"],
-                asRENDER_PATH.name,
-                asNUMER_KLATKI,
+                as_RENDER_PATH.name,
+                as_NUMER_KLATKI,
                 as_wynik["as_czas_renderowania_s"],
+                as_wynik["liczba_probek"],
                 as_formatowanie_warunkowe(
-                    as_wyniki["sredni_pobor_mocy_w"]
+                    as_wynik["sredni_pobor_mocy_w"]
                 ),
                 as_formatowanie_warunkowe(
-                    as_wyniki["maksymalny_pobor_mocy_w"]
+                    as_wynik["maksymalny_pobor_mocy_w"]
                 ),
                 as_formatowanie_warunkowe(
-                    as_wyniki["srednia_temperatura_c"]
+                    as_wynik["srednia_temperatura_c"]
                 ),
                 as_formatowanie_warunkowe(
-                    as_wyniki["maksymalna_temperatura_c"]
+                    as_wynik["maksymalna_temperatura_c"]
                 ),
                 as_formatowanie_warunkowe(
-                    as_wyniki["srednie_zuzycie_procent"]
+                    as_wynik["srednie_zuzycie_procent"]
                 ),
                 as_formatowanie_warunkowe(
-                    as_wyniki["maksymalne_wykorzystanie_VRAM_mb"]
+                    as_wynik["maksymalne_wykorzystanie_vram_mb"]
                 ),
             ])
 
@@ -583,10 +584,10 @@ def as_zapisz_podsumowanie(as_statystyki_wyniki, as_nazwa_gpu, as_katalog_sesji)
         ])
 
         as_writer.writerow(["gpu", as_nazwa_gpu])
-        as_writer.writerow(["scena", asRENDER_PATH.name,])
-        as_writer.writerow(["numer_klatki", asNUMER_KLATKI])
+        as_writer.writerow(["scena", as_RENDER_PATH.name,])
+        as_writer.writerow(["numer_klatki", as_NUMER_KLATKI])
 
-        as_writer.writerow(["interwał_monitorowania_s", asINTERWAL_PROBKI])
+        as_writer.writerow(["interwał_monitorowania_s", as_INTERWAL_PROBKI])
 
         as_writer.writerow([
             "liczba_pomiarów",
@@ -669,22 +670,22 @@ def as_wyswietl_podsumowanie(as_statystyki_wyniki):
 #-----------
 #Formatuje liczbę albo zwraca pusty tekst
 #-----------
-def as_formatowanie_warunkowe(as_wartosc, as_miejsca_po_przecinku=3):
+def as_formatowanie_warunkowe(as_wartosci, as_miejsca_po_przecinku=3):
 
-    if as_wartosc is None:
+    if as_wartosci is None:
         return ""
 
-    return f"{as_wartosc:.{as_miejsca_po_przecinku}f}"
+    return f"{as_wartosci:.{as_miejsca_po_przecinku}f}"
 #---------------------------------------------
 
 #----------
 #Wyświetla liczbę albo informacje o braku danych
 #----------
-def as_wyswietlanie_warunkowe(as_etykieta, as_wartosc, as_jednostka):
-    if as_wartosc is None:
+def as_wyswietlanie_warunkowe(as_etykieta, as_wartosci, as_jednostka):
+    if as_wartosci is None:
         print(f"{as_etykieta}: brak danych")
     else:
-        print(f"{as_etykieta}: {as_wartosc:.2f} {as_jednostka}")
+        print(f"{as_etykieta}: {as_wartosci:.2f} {as_jednostka}")
 #--------------------------------------------------------------------------------
 
 
@@ -695,10 +696,10 @@ def main():
         as_katalog_sesji = (as_utworz_katalog_sesji())
 
         print("Rozpoczynanie sesji benchmarkowej.")
-        print(f"Blender: {asBLENDER_PATH}")
-        print(f"Scena: {asRENDER_PATH}")
-        print(f"Liczba pomiarów: {asLICZBA_WYKONYWANYCH_TESTOW}")
-        print(f"Interwał monitorowania: {asINTERWAL_PROBKI} s")
+        print(f"Blender: {as_BLENDER_PATH}")
+        print(f"Scena: {as_RENDER_PATH}")
+        print(f"Liczba pomiarów: {as_LICZBA_WYKONYWANYCH_TESTOW}")
+        print(f"Interwał monitorowania: {as_INTERWAL_PROBKI} s")
         print(f"Katalog sesji: {as_katalog_sesji}")
 
         as_renderowanie_rozgrzewkowe()
@@ -715,7 +716,8 @@ def main():
         )
 
         as_zapisz_podsumowanie(
-            as_wyniki,
+            as_statystyki_wyniki,
+            as_nazwa_gpu,
             as_katalog_sesji
         )
 

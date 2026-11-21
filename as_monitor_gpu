@@ -227,7 +227,7 @@ class asNvidiaGpuMonitor:
         # Utworzenie osobnego wątku monitorującego.
         self._as_thread = threading.Thread(
             target=self._as_monitoring_loop,
-            name="AsNvidiaGpuMonitor",
+            name="asNvidiaGpuMonitor",
             daemon=True,
         )
 

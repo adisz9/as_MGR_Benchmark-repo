@@ -541,10 +541,12 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
                     as_wynik["maksymalny_pobor_mocy_w"]
                 ),
                 as_formatowanie_warunkowe(
-                    as_wynik["srednia_temperatura_c"]
+                    as_wynik["srednia_temperatura_c"],
+                    2,
                 ),
                 as_formatowanie_warunkowe(
-                    as_wynik["maksymalna_temperatura_c"]
+                    as_wynik["maksymalna_temperatura_c"],
+                    0,
                 ),
                 as_formatowanie_warunkowe(
                     as_wynik["srednie_zuzycie_procent"]

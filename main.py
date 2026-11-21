@@ -292,7 +292,7 @@ def as_oblicz_statystyki_gpu(as_probki):
             as_probki, "temperatura_c"
         ),
         "srednie_zuzycie_procent": as_srednia_z_dostepnych_wartosci(
-            as_probki, "srednie_zuzycie_procent"
+            as_probki, "wykorzystanie_gpu_procent"
         ),
         "maksymalne_wykorzystanie_vram_mb": as_maksimum_z_dostepnych_wartosci(
             as_probki, "wykorzystanie_pamieci_mb"
@@ -343,7 +343,7 @@ def as_zapisz_probki_gpu(
                     as_probka["temperatura_c"], 1
                 ),
                 as_formatowanie_warunkowe(
-                    as_probka["srednie_zuzycie_procent"], 1
+                    as_probka["wykorzystanie_gpu_procent"], 1
                 ),
                 as_formatowanie_warunkowe(
                     as_probka["wykorzystanie_pamieci_mb"], 1
@@ -451,7 +451,7 @@ def as_podsumowanie_gpu_pojedynczego_renderu(as_wynik):
 
     as_wyswietlanie_warunkowe(
         "   Maksymalne użycie VRAM",
-        as_wynik["wykorzystanie_pamieci_mb"],
+        as_wynik["maksymalne_wykorzystanie_vram_mb"],
         "MB"
     )
 #-------------------------------------------------------------------------------
@@ -517,6 +517,7 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
             "scena",
             "numer_klatki",
             "calkowity_czas_s",
+            "liczba_probek_gpu",
             "srednia_moc_w",
             "maksymalna_moc_w",
             "srednia_temperatura_c",

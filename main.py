@@ -255,63 +255,6 @@ def as_renderowanie_rozgrzewkowe():
         time.sleep(as_PRZERWA_POMIEDZY_POMIARAMI)
 #----------------------------------------------------------------
 
-#----------
-#Funkcja do obliczania średniej z dostępncyh wartości
-#----------
-#def as_srednia_z_dostepnych_wartosci(as_probki, as_nazwa_pola):
-
-    #as_wartosci = [
-        #as_probka[as_nazwa_pola] for as_probka in as_probki if as_probka[as_nazwa_pola] is not None
-    #]
-
-    #if not as_wartosci:
-        #return None
-
-   # return statistics.mean(as_wartosci)
-#-----------------------------------------------------------------------
-
-#-----------
-#Oblicza maksimum z dostępnych wartosci
-#-----------
-#def as_maksimum_z_dostepnych_wartosci(as_probki, as_nazwa_pola):
-
-    #as_wartosci = [
-       # as_probka[as_nazwa_pola] for as_probka in as_probki if as_probka[as_nazwa_pola] is not None
-    #]
-
-    #if not as_wartosci:
-       # return None
-
-    #return max(as_wartosci)
-#----------------------------------------------------------------------
-
-#--------------
-#Oblicza podstawowe statystyki telemetri
-#--------------
-#def as_oblicz_statystyki_gpu(as_probki):
-#    return {
-#        "liczba_probek": len(as_probki),
-#        "sredni_pobor_mocy_w": as_srednia_z_dostepnych_wartosci(
-#            as_probki, "moc_w"
-#       ),
-#        "maksymalny_pobor_mocy_w": as_maksimum_z_dostepnych_wartosci(
-#            as_probki, "moc_w"
-#        ),
-#        "srednia_temperatura_c": as_srednia_z_dostepnych_wartosci(
-#            as_probki, "temperatura_c"
-#        ),
-#        "maksymalna_temperatura_c": as_maksimum_z_dostepnych_wartosci(
-#            as_probki, "temperatura_c"
-#        ),
-#        "srednie_zuzycie_procent": as_srednia_z_dostepnych_wartosci(
-#            as_probki, "wykorzystanie_gpu_procent"
-#        ),
-#       "maksymalne_wykorzystanie_vram_mb": as_maksimum_z_dostepnych_wartosci(
-#            as_probki, "wykorzystanie_pamieci_mb"
-#       ),
-#    }
-#---------------------------------------------------------------------------
-
 #------------
 #Funkcja odpowiada za zapis nieprzetowrzonych probkek gpu
 #------------
@@ -386,15 +329,15 @@ def as_seria_renderowania(as_katalog_sesji):
 
         as_statystyki_gpu = as_oblicz_statystyki_gpu(
             as_probki=as_probki_gpu,
-            as_czas_renderowania=as_czas_renderowania
+            as_calkowity_czas_procesu_s=as_czas_renderowania
         )
 
-        as_koszt_energi = as_oblicz_koszt_renderu(
-            as_energia_kwh=as_statystyki_gpu["as_energia_kwh"],
+        as_koszt_energii = as_oblicz_koszt_renderu(
+            as_energia_kwh=as_statystyki_gpu["energia_kwh"],
             as_koszt_za_kwh=as_CENA_ZA_KWH
         )
 
-        as_statystyki_gpu["koszt_energia"] = as_koszt_energi
+        as_statystyki_gpu["koszt_energii"] = as_koszt_energii
 
         # Słownik opisujący jeden pomiar.
         as_wynik = {
@@ -540,7 +483,7 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
             "srednia_temperatura_c",
             "maksymalna_temperatura_c",
             "srednie_uzycie_gpu_proc",
-            "maksymalne_uzycie_pamieci_mb"
+            "maksymalne_uzycie_pamieci_mb",
             "energia_gpu_wh",
             "energia_gpu_kwh",
             "rendery_na_godzine",
@@ -589,7 +532,7 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
                     as_wynik["rendery_za_kwh"], 3
                 ),
                 as_formatowanie_warunkowe(
-                    as_wynik["koszt_energia"], 6
+                    as_wynik["koszt_energii"], 6
                 )
 
             ])

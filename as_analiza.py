@@ -90,9 +90,9 @@ def as_oblicz_statystyki_gpu(as_probki, as_calkowity_czas_procesu_s):
         as_rendery_na_godzine = None
 
     if as_energia_wh is not None and as_energia_wh > 0:
-        as_rendery_za_kwh = 1000 / as_energia_wh
+        as_rendery_na_kwh = 1000 / as_energia_wh
     else:
-        as_rendery_za_kwh = None
+        as_rendery_na_kwh = None
 
     return {
         "liczba_probek": len(as_probki),
@@ -140,7 +140,7 @@ def as_oblicz_statystyki_gpu(as_probki, as_calkowity_czas_procesu_s):
         #Teoretyczna liczba renderów wykonanych w godzinę
         "rendery_na_godzine": as_rendery_na_godzine,
         #Teoretyczna liczba renderów wykonanych na 1kWh
-        "rendery_za_kwh": as_rendery_za_kwh
+        "rendery_na_kwh": as_rendery_na_kwh
     }
 #------------------------------------------------------------------------------
 

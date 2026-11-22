@@ -103,7 +103,7 @@ def as_utworz_wykresy_powtorzen(
         as_nazwa_pola="moc_w",
         as_tytul=f"Moc GPU podczas pomiaru nr. {as_numer_testu}",
         as_nazwa_osi_y="Moc GPU [W]",
-        as_folder_wynikow=as_katalog_moc,
+        as_sciezka_wykresu=as_katalog_moc,
         as_kolor="tab:blue"
     )
 
@@ -112,7 +112,7 @@ def as_utworz_wykresy_powtorzen(
         as_nazwa_pola="temperatura_c",
         as_tytul=f"Temperatura GPU podczas pomiaru nr. {as_numer_testu}",
         as_nazwa_osi_y="Temperatura GPU [°C]",
-        as_folder_wynikow=as_katalog_temperatura,
+        as_sciezka_wykresu=as_katalog_temperatura,
         as_kolor="tab:red"
     )
 
@@ -121,7 +121,7 @@ def as_utworz_wykresy_powtorzen(
         as_nazwa_pola="wykorzystanie_gpu_procent",
         as_tytul=f"Wykorzystanie GPU podczas pomiaru nr. {as_numer_testu}",
         as_nazwa_osi_y="Wykorzystanie GPU [%]",
-        as_folder_wynikow=as_katalog_zuzycie,
+        as_sciezka_wykresu=as_katalog_zuzycie,
         as_kolor="tab:green"
     )
 
@@ -151,12 +151,12 @@ def as_utworz_wykres_porownania(
     ]
 
     as_czasy_renderowania = [
-        as_wynik["as_czasy_renderowania_s"]
+        as_wynik["as_czas_renderowania_s"]
         for as_wynik in as_wyniki
     ]
 
     as_wartosci_energii = [
-        as_wynik.get("as_energia_wh") if as_wynik["as_energia_wh"] is not None
+        as_wynik.get("energia_wh") if as_wynik["energia_wh"] is not None
         else 0
         for as_wynik in as_wyniki
     ]

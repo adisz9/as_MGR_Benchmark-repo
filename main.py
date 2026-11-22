@@ -529,7 +529,7 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
                     as_wynik["rendery_na_godzine"], 3
                 ),
                 as_formatowanie_warunkowe(
-                    as_wynik["rendery_za_kwh"], 3
+                    as_wynik["rendery_na_kwh"], 3
                 ),
                 as_formatowanie_warunkowe(
                     as_wynik["koszt_energii"], 6

@@ -12,7 +12,16 @@ from datetime import datetime
 from pathlib import Path
 #Import klasy asNvidiaGpuMonitor
 from as_monitor_gpu import asNvidiaGpuMonitor
-
+#Import funkcji as_oblicz_statystyki_gpu i as_oblicz_koszt_renderu
+from as_analiza import(
+    as_oblicz_statystyki_gpu,
+    as_oblicz_koszt_renderu
+)
+#Import funkcji as_utworz_wykresy_porowniania i as_utworz_wykresy_powtorzen z as_wykresy
+from as_wykresy import(
+    as_utworz_wykres_porownania,
+    as_utworz_wykresy_powtorzen
+)
 
 #--------------------
 #Część konfiguracyjna
@@ -50,6 +59,9 @@ as_GPU_INDEX = 0
 
 #Czas pomiędzy pobieranymi próbkami GPU
 as_INTERWAL_PROBKI = 0.5
+
+#Cena za 1kWh energii
+as_CENA_ZA_KWH = 1.5
 
 #---------------------------------------------------------------------
 
@@ -243,63 +255,6 @@ def as_renderowanie_rozgrzewkowe():
         time.sleep(as_PRZERWA_POMIEDZY_POMIARAMI)
 #----------------------------------------------------------------
 
-#----------
-#Funkcja do obliczania średniej z dostępncyh wartości
-#----------
-def as_srednia_z_dostepnych_wartosci(as_probki, as_nazwa_pola):
-
-    as_wartosci = [
-        as_probka[as_nazwa_pola] for as_probka in as_probki if as_probka[as_nazwa_pola] is not None
-    ]
-
-    if not as_wartosci:
-        return None
-
-    return statistics.mean(as_wartosci)
-#-----------------------------------------------------------------------
-
-#-----------
-#Oblicza maksimum z dostępnych wartosci
-#-----------
-def as_maksimum_z_dostepnych_wartosci(as_probki, as_nazwa_pola):
-
-    as_wartosci = [
-        as_probka[as_nazwa_pola] for as_probka in as_probki if as_probka[as_nazwa_pola] is not None
-    ]
-
-    if not as_wartosci:
-        return None
-
-    return max(as_wartosci)
-#----------------------------------------------------------------------
-
-#--------------
-#Oblicza podstawowe statystyki telemetri
-#--------------
-def as_oblicz_statystyki_gpu(as_probki):
-    return {
-        "liczba_probek": len(as_probki),
-        "sredni_pobor_mocy_w": as_srednia_z_dostepnych_wartosci(
-            as_probki, "moc_w"
-        ),
-        "maksymalny_pobor_mocy_w": as_maksimum_z_dostepnych_wartosci(
-            as_probki, "moc_w"
-        ),
-        "srednia_temperatura_c": as_srednia_z_dostepnych_wartosci(
-            as_probki, "temperatura_c"
-        ),
-        "maksymalna_temperatura_c": as_maksimum_z_dostepnych_wartosci(
-            as_probki, "temperatura_c"
-        ),
-        "srednie_zuzycie_procent": as_srednia_z_dostepnych_wartosci(
-            as_probki, "wykorzystanie_gpu_procent"
-        ),
-        "maksymalne_wykorzystanie_vram_mb": as_maksimum_z_dostepnych_wartosci(
-            as_probki, "wykorzystanie_pamieci_mb"
-        ),
-    }
-#---------------------------------------------------------------------------
-
 #------------
 #Funkcja odpowiada za zapis nieprzetowrzonych probkek gpu
 #------------
@@ -373,8 +328,16 @@ def as_seria_renderowania(as_katalog_sesji):
         )
 
         as_statystyki_gpu = as_oblicz_statystyki_gpu(
-            as_probki_gpu
+            as_probki=as_probki_gpu,
+            as_calkowity_czas_procesu_s=as_czas_renderowania
         )
+
+        as_koszt_energii = as_oblicz_koszt_renderu(
+            as_energia_kwh=as_statystyki_gpu["energia_kwh"],
+            as_koszt_za_kwh=as_CENA_ZA_KWH
+        )
+
+        as_statystyki_gpu["koszt_energii"] = as_koszt_energii
 
         # Słownik opisujący jeden pomiar.
         as_wynik = {
@@ -393,6 +356,12 @@ def as_seria_renderowania(as_katalog_sesji):
             as_probki=as_probki_gpu,
             as_run_number=as_numer_testu,
             as_katalog_sesji=as_katalog_sesji
+        )
+
+        as_utworz_wykresy_powtorzen(
+            as_probki=as_probki_gpu,
+            as_numer_testu=as_numer_testu,
+            as_katalog_sesji=as_katalog_sesji,
         )
 
         as_podsumowanie_gpu_pojedynczego_renderu(as_wynik)
@@ -454,6 +423,7 @@ def as_podsumowanie_gpu_pojedynczego_renderu(as_wynik):
         as_wynik["maksymalne_wykorzystanie_vram_mb"],
         "MB"
     )
+
 #-------------------------------------------------------------------------------
 
 
@@ -480,16 +450,6 @@ def as_oblicz_statystyki(as_wyniki):
         "as_maksymalny_czas_s": max(as_czasy_renderowania),
         "as_odchylenie_standardowe_s": as_odchylenie_standardowe
     }
-    #as_statystyki = {
-    #    "as_liczba_powtorzen": len(as_czasy_renderowania),
-    #    "as_sredni_czas_s": as_sredni_czas,
-    #    "as_mediana_czasu_s": as_mediana_czasu,
-    #    "as_minimalny_czas_s": as_min_czas,
-    #    "as_maksymalny_czas_s": as_max_czas,
-     #   "as_odchylenie_standardowe_s": as_odchylenie_standardowe
-    #}
-
-    #return as_statystyki
 #-------------------------------------------------------
 
 #-------------
@@ -523,7 +483,12 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
             "srednia_temperatura_c",
             "maksymalna_temperatura_c",
             "srednie_uzycie_gpu_proc",
-            "maksymalne_uzycie_pamieci_mb"
+            "maksymalne_uzycie_pamieci_mb",
+            "energia_gpu_wh",
+            "energia_gpu_kwh",
+            "rendery_na_godzine",
+            "rendery_na_kwh",
+            "koszt_energii_renderu_zl"
         ])
 
         for as_wynik in as_wyniki:
@@ -554,6 +519,22 @@ def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
                 as_formatowanie_warunkowe(
                     as_wynik["maksymalne_wykorzystanie_vram_mb"]
                 ),
+                as_formatowanie_warunkowe(
+                    as_wynik["energia_wh"], 6
+                ),
+                as_formatowanie_warunkowe(
+                    as_wynik["energia_kwh"], 9
+                ),
+                as_formatowanie_warunkowe(
+                    as_wynik["rendery_na_godzine"], 3
+                ),
+                as_formatowanie_warunkowe(
+                    as_wynik["rendery_na_kwh"], 3
+                ),
+                as_formatowanie_warunkowe(
+                    as_wynik["koszt_energii"], 6
+                )
+
             ])
 
     print(
@@ -620,6 +601,10 @@ def as_zapisz_podsumowanie(as_statystyki_wyniki, as_nazwa_gpu, as_katalog_sesji)
         as_writer.writerow([
             "odchylenie_standardowe_s",
             f"{as_statystyki_wyniki['as_odchylenie_standardowe_s']:.3f}"
+        ])
+
+        as_writer.writerow([
+            "cena_energii_zl_kwh", as_CENA_ZA_KWH
         ])
 
     print(f"Podsumowanie zapisano w:\n{as_csv_path}")
@@ -709,6 +694,11 @@ def main():
 
         as_wyniki = as_seria_renderowania(
             as_katalog_sesji
+        )
+
+        as_utworz_wykres_porownania(
+            as_wyniki=as_wyniki,
+            as_katalog_sesji=as_katalog_sesji
         )
 
         as_statystyki_wyniki = (as_oblicz_statystyki(as_wyniki))

@@ -1,739 +1,931 @@
-#Obsługa plików csv
-import csv
-#Obliczanie podstawowych statystyk
-import statistics
-#Pozwala na uruchomienie Blendera
-import subprocess
-#Pomiar czasu
-import time
-#Zapis daty i godziny
-from datetime import datetime
-#Obsługa ścieżek i plików
+import queue
+import sys
+import os
+import threading
+import tkinter as tk
 from pathlib import Path
-#Import klasy asNvidiaGpuMonitor
-from as_monitor_gpu import asNvidiaGpuMonitor
-#Import funkcji as_oblicz_statystyki_gpu i as_oblicz_koszt_renderu
-from as_analiza import(
-    as_oblicz_statystyki_gpu,
-    as_oblicz_koszt_renderu
-)
-#Import funkcji as_utworz_wykresy_porowniania i as_utworz_wykresy_powtorzen z as_wykresy
-from as_wykresy import(
-    as_utworz_wykres_porownania,
-    as_utworz_wykresy_powtorzen
-)
+from tkinter import filedialog, messagebox, ttk
 
-#--------------------
-#Część konfiguracyjna
-#--------------------
+import as_benchmark
 
-# Ścieżka rzeczywistej lokalizacji blender.exe
-as_BLENDER_PATH = Path(r"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe")
+#Przekazuje komunikaty print() z benchmarku do kolejki obsługiwanej przez interfejs graficzny.
+class as_Przekazanie_Komunikatow_Z_Benchmarku:
+    def __init__(self, as_output_queue):
+        self.as_output_queue = as_output_queue
 
-# Ścieżka do renderu testowego
-as_RENDER_PATH = Path(r"C:/as_MGR_projekt/as_MGR_Benchmark-repo/as_render/as_test.blend")
+    def write(self, as_text):
+        if as_text:
+            self.as_output_queue.put(as_text)
 
-# Katalog wyników benchmarku
-as_WYNIKI_PATH_DIR = Path(r"C:/as_MGR_projekt/as_MGR_Benchmark-repo/as_wyniki")
+    def flush(self):
+        pass
+#--------------------------------------------------
 
-#Numer klatki do renderowania
-as_NUMER_KLATKI = 1
+#Główne okno aplikacji benchmarkowej
 
-#Ustawienie minimalnego numeru rendoerowanej klatki 
-as_MINIMALNY_NUMER_KLATKI = 1
+class as_Aplikacja_Benchmark:
 
-#Ustawienie maksymalnego numeru renderowanej klatki
-as_MAKSYMALNY_NUMER_KLATKI = 100
+    def __init__(self, as_root):
+        self.as_root = as_root
 
-#Liczba wykonanych pomiarów
-as_LICZBA_WYKONYWANYCH_TESTOW = 2
+        self.as_root.title(
+            "Narzedzie do przeprowadzania benchmarków z pomocą Blendera"
+        )
 
-#Czy wykonać render rozgrzewkowy przed pomiarem czasu renderowania (True/False)
-as_ROZGRZEWKA_ENABLED = True
+        self.as_root.geometry("980x800")
+        self.as_root.minsize(800, 680)
 
-#Przerwa między kolejnymi pomiarami w sekundach
-as_PRZERWA_POMIEDZY_POMIARAMI = 5
+        self.as_output_queue = queue.Queue()
 
-#Indeks karty Nvidia. 0 oznacza pierwszą
-as_GPU_INDEX = 0
+        self.as_benchmark_watek = None
+        self.as_benchmark_dziala = False
 
-#Czas pomiędzy pobieranymi próbkami GPU
-as_INTERWAL_PROBKI = 0.5
+        self.as_utworz_zmienne()
+        self.as_utworz_interfejs()
+        self.as_kolejka_wyjsciowa_procesu()
 
-#Cena za 1kWh energii
-as_CENA_ZA_KWH = 1.5
 
-#---------------------------------------------------------------------
+    #--------------------
+    #Przypisuje zmienne do benchmarku dodane przez okno formularza
+    #--------------------
+    def as_utworz_zmienne(self):
+        
+        self.as_zmienna_blender_path = tk.StringVar(
+            value=str(as_benchmark.as_BLENDER_PATH)
+        )
 
-#----------
-#WALIDACJA KONFIGURACJI (wykrycie błędu zatrzymuje test)
-#----------
-def as_sprawdzenie_konfiguracji():
-    """Sprawdza poprawność konfiguracji benchmarku, w tym ścieżki do plików i katalogów"""
+        self.as_zmienna_render_path = tk.StringVar(
+            value=str(as_benchmark.as_RENDER_PATH)
+        )
 
-    if not as_BLENDER_PATH.is_file():
-        raise FileNotFoundError(f"Nie znaleziono pliku blender.exe w ścieżce: {as_BLENDER_PATH}")
-    
-    if not as_RENDER_PATH.is_file():
-        raise FileNotFoundError(f"Nie znaleziono pliku renderu testowego w ścieżce: {as_RENDER_PATH}")
+        self.as_zmienna_wyniki_path = tk.StringVar(
+            value=str(as_benchmark.as_WYNIKI_PATH_DIR)
+        )
 
-    if as_LICZBA_WYKONYWANYCH_TESTOW <= 0:
-        raise ValueError("Liczba pomiarów musi być liczbą większą od 0.")
+        self.as_zmienna_numer_klatki = tk.IntVar(
+            value=as_benchmark.as_NUMER_KLATKI
+        )
 
-    if not (
-        as_MINIMALNY_NUMER_KLATKI
-        <= as_NUMER_KLATKI
-        <= as_MAKSYMALNY_NUMER_KLATKI
+        self.as_zmienna_liczba_testow = tk.IntVar(
+            value=as_benchmark.as_LICZBA_WYKONYWANYCH_TESTOW
+        )
+
+        self.as_zmienna_rozgrzewka = tk.BooleanVar(
+            value=as_benchmark.as_ROZGRZEWKA_ENABLED
+        )
+
+        self.as_zmienna_przerwa = tk.DoubleVar(
+            value=as_benchmark.as_PRZERWA_POMIEDZY_POMIARAMI
+        )
+
+        self.as_zmienna_gpu_index = tk.IntVar(
+            value=as_benchmark.as_GPU_INDEX
+        )
+
+        self.as_zmienna_interwal_probki = tk.DoubleVar(
+            value=as_benchmark.as_INTERWAL_PROBKI
+        )
+
+        self.as_zmienna_cena_za_kwh = tk.DoubleVar(
+            value=as_benchmark.as_CENA_ZA_KWH
+        )
+
+        self.as_zmienna_status = tk.StringVar(
+            value="Program jest gotowy."
+        )
+    #--------------------------------------------------------------------
+
+    #------------
+    #Utworzenie wszyskich elementów okna interfejsu
+    #------------
+    def as_utworz_interfejs(self):
+        
+        as_glowny_frame = ttk.Frame(
+            self.as_root,
+            padding=15,
+        )
+
+        as_glowny_frame.pack(
+            fill="both",
+            expand=True
+        )
+
+        as_tytul_lbl = ttk.Label(
+            as_glowny_frame,
+            text="Narzedzie do przeprowadzania benchmarków z pomocą Blender",
+            font=("Times New Roman", 24, "bold")
+        )
+
+        as_tytul_lbl.pack(
+            anchor="w",
+            pady=(0, 5)
+        )
+
+        as_opis_lbl = ttk.Label(
+            as_glowny_frame,
+            text=(
+                "Automatyczne testowanie wydajności i efektywności energetycznej GPU z pomocą Blendera."
+            )
+        )
+
+        as_opis_lbl.pack(
+            anchor="w",
+            pady=(0, 15)
+        )
+
+        as_konfiguracja_frame = ttk.LabelFrame(
+            as_glowny_frame,
+            text="Konfiguracja benchmarku",
+            padding=12,
+        )
+
+        as_konfiguracja_frame.pack(
+            fill="x",
+            pady=(0, 10)
+        )
+
+        as_konfiguracja_frame.columnconfigure(
+            1,
+            weight=1
+        )
+
+        self.as_utworz_pole_sciezki(
+            as_rodzic = as_konfiguracja_frame,
+            as_rzad=0,
+            as_etykieta="Program Blender:",
+            as_zmienna=self.as_zmienna_blender_path,
+            as_komenda_przycisk=self.as_wybierz_blender
+        )
+
+        self.as_utworz_pole_sciezki(
+            as_rodzic = as_konfiguracja_frame,
+            as_rzad=1,
+            as_etykieta="Scena Blendera:",
+            as_zmienna = self.as_zmienna_render_path,
+            as_komenda_przycisk=self.as_wybierz_render
+        )
+
+        self.as_utworz_pole_sciezki(
+            as_rodzic=as_konfiguracja_frame,
+            as_rzad=2,
+            as_etykieta="Katalog wyników:",
+            as_zmienna=self.as_zmienna_wyniki_path,
+            as_komenda_przycisk=self.as_wybierz_wyniki
+        )
+
+        as_ustawienia_frame = ttk.LabelFrame(
+            as_glowny_frame,
+            text="Ustawienia testu",
+            padding=12
+        )
+
+        as_ustawienia_frame.pack(
+            fill="x",
+            padx=(0, 10)
+        )
+
+        for as_numer_kolumny in range(4):
+            as_ustawienia_frame.columnconfigure(
+                as_numer_kolumny,
+                weight=1
+            )
+
+        ttk.Label(
+            as_ustawienia_frame,
+            text="Liczba powtórzeń:"
+        ).grid(
+            row=0,
+            column=0,
+            sticky="w",
+            padx=(0, 5),
+            pady=5
+        )
+
+        self.as_powtorzenia_spinbox = ttk.Spinbox(
+            as_ustawienia_frame,
+            from_=1,
+            to=100,
+            textvariable=self.as_zmienna_liczba_testow,
+            width=10
+        )
+
+        self.as_powtorzenia_spinbox.grid(
+            row=0,
+            column=1,
+            sticky="w",
+            padx=(0, 20),
+            pady=5
+        )
+
+        ttk.Label(
+            as_ustawienia_frame,
+            text="Numer klatki:"
+        ).grid(
+            row=0,
+            column=2,
+            sticky="w",
+            padx=(0, 5),
+            pady=5
+        )
+
+        self.as_klatka_spinbox = ttk.Spinbox(
+            as_ustawienia_frame,
+            from_=1,
+            to=100,
+            textvariable=self.as_zmienna_numer_klatki,
+            width=10
+        )
+
+        self.as_klatka_spinbox.grid(
+            row=0,
+            column=3,
+            sticky="w",
+            pady=5
+        )
+
+        ttk.Label(
+            as_ustawienia_frame,
+            text="Indeks GPU:"
+        ).grid(
+            row=1,
+            column=0,
+            sticky="w",
+            padx=(0,5)
+        )
+
+        self.as_gpu_spinbox = ttk.Spinbox(
+            as_ustawienia_frame,
+            from_=0,
+            to=16,
+            textvariable=self.as_zmienna_gpu_index,
+            width=10
+        )
+
+        self.as_gpu_spinbox.grid(
+            row=1,
+            column=1,
+            sticky="w",
+            padx=(0, 20),
+            pady=5
+        )
+
+        ttk.Label(
+            as_ustawienia_frame,
+            text="Interwał GPU"
+        ).grid(
+            row=1,
+            column=2,
+            sticky="w",
+            padx=(0, 5),
+            pady=5
+        )
+
+        self.as_interwal_entry = ttk.Entry(
+            as_ustawienia_frame,
+            textvariable=self.as_zmienna_interwal_probki,
+            width=12
+        )
+
+        self.as_interwal_entry.grid(
+            row=1,
+            column=3,
+            sticky="w",
+            pady=5
+        )
+
+        ttk.Label(
+            as_ustawienia_frame,
+            text="Cena energii [zł/kWh]:"
+        ).grid(
+            row=2,
+            column=0,
+            sticky="w",
+            padx=(0, 5),
+            pady=5
+        )
+
+        self.as_cena_entry = ttk.Entry(
+            as_ustawienia_frame,
+            textvariable=self.as_zmienna_cena_za_kwh,
+            width=12
+        )
+
+        self.as_cena_entry.grid(
+            row=2,
+            column=1,
+            sticky="w",
+            padx=(0, 20),
+            pady= 5
+        )
+
+        ttk.Label(
+            as_ustawienia_frame,
+            text="Przerwa między próbami "
+        ).grid(
+            row=2,
+            column=2,
+            sticky="w",
+            padx=(0, 5),
+            pady=5
+        )
+
+        self.as_pauza_entry = ttk.Entry(
+            as_ustawienia_frame,
+            textvariable=self.as_zmienna_przerwa,
+            width=12
+        )
+
+        self.as_pauza_entry.grid(
+            row=2,
+            column=3,
+            sticky="w",
+            pady=5
+        )
+
+        self.as_rozgrzewka_checkbox = ttk.Checkbutton(
+            as_ustawienia_frame,
+            text=("Wykonaj dodatkowy render rozgrzewkowy"),
+            variable=self.as_zmienna_rozgrzewka
+        )
+
+        self.as_rozgrzewka_checkbox.grid(
+            row=3,
+            column=0,
+            columnspan=4,
+            sticky="w",
+            pady=(8, 5)
+        )
+
+        as_obsluga_frame = ttk.Frame(as_glowny_frame)
+
+        as_obsluga_frame.pack(
+            fill="x",
+            pady=(0, 10)
+        )
+
+        self.as_start_btn = ttk.Button(
+            as_obsluga_frame,
+            text="Uruchom benchmark",
+            command=self.as_rozpocznij_benchmark
+        )
+
+        self.as_start_btn.pack(
+            side="left"
+        )
+
+        self.as_wyswietl_katalog_wynikow_btn = ttk.Button(
+            as_obsluga_frame,
+            text="Otwórz katalog wyników",
+            command=self.as_otworz_katalog_wynikow
+        )
+
+        self.as_wyswietl_katalog_wynikow_btn.pack(
+            side="left",
+            padx=(10, 0)
+        )
+
+        self.as_progress_pbar = ttk.Progressbar(
+            as_obsluga_frame,
+            mode="indeterminate",
+            length=220
+        )
+
+        self.as_progress_pbar.pack(
+            side="right",
+            padx=(10, 0)
+        )
+
+        as_status_frame = ttk.LabelFrame(
+            as_glowny_frame,
+            text="Status programu",
+            padding=10
+        )
+
+        as_status_frame.pack(
+            fill="x",
+            pady=(0, 10)
+        )
+
+        self.as_status_lbl = ttk.Label(
+            as_status_frame,
+            textvariable=self.as_zmienna_status
+        )
+
+        self.as_status_lbl.pack(
+            anchor="w",
+        )
+
+        as_logi_frame = ttk.LabelFrame(
+            as_glowny_frame,
+            text="Przebieg benchmarku",
+            padding=8
+        )
+
+        as_logi_frame.pack(
+            fill="both",
+            expand=True
+        )
+
+        self.as_logi_text = tk.Text(
+            as_logi_frame,
+            wrap="word",
+            height=18,
+            font=("Times New Roman", 10),
+            state="disabled"
+        )
+
+        as_logi_scrollbar = ttk.Scrollbar(
+            as_logi_frame,
+            orient="vertical",
+            command=self.as_logi_text.yview
+        )
+
+        self.as_logi_text.configure(
+            yscrollcommand=as_logi_scrollbar.set
+        )
+
+        self.as_logi_text.pack(
+            side="left",
+            fill="both",
+            expand=True
+        )
+
+        as_logi_scrollbar.pack(
+            side="right",
+            fill="y"
+        )
+    #---------------------------------------------------------------
+
+    #----------
+    #Tworzy pole ścieżki i przycisk wyboru.
+    #----------
+    def as_utworz_pole_sciezki(
+      self,
+      as_rodzic,
+      as_rzad,
+      as_etykieta,
+      as_zmienna,
+      as_komenda_przycisk      
     ):
-        raise ValueError(
-            "Numer renderowanej klatki musi znajdować "
-            f"się w zakresie od "
-            f"{as_MINIMALNY_NUMER_KLATKI} do "
-            f"{as_MAKSYMALNY_NUMER_KLATKI}."
-        )
-    
-    if as_PRZERWA_POMIEDZY_POMIARAMI < 0:
-        raise ValueError("Przerwa między pomiarami nie może być liczbą ujemną.")
-
-    if as_INTERWAL_PROBKI <= 0:
-        raise ValueError("Inetrwał monitorowania musi być większy niż 0.")
-
-    print("Sprawdzenie dostępu do karty NVIDIA....")
-
-    as_monitor = asNvidiaGpuMonitor(
-        as_gpu_index = as_GPU_INDEX,
-        as_interwal_probki=as_INTERWAL_PROBKI,
-    )
-
-    as_dane_gpu = as_monitor.as_walidacja()
-
-    print(f"Wykryto: {as_dane_gpu['nazwa_gpu']}")
-
-    if as_dane_gpu["moc_w"] is not None:
-        print(
-            f"Aktualna moc GPU: {as_dane_gpu['moc_w']:.2f} W"
-        )
-    else: 
-        print(
-            "Ostrzeżenie: nie uzyskano infomracji o poborze mocy."
+        ttk.Label(
+            as_rodzic,
+            text=as_etykieta
+        ).grid(
+            row=as_rzad,
+            column=0,
+            sticky="w",
+            padx=(0, 10),
+            pady=5
         )
 
-    return as_dane_gpu["nazwa_gpu"]
-#-------------------------------------------------------------------
-
-
-#------------
-#Każde uruchomienie benchmarku tworzy osobny katalog, żeby wyniki nie zostały nadpisane
-#------------
-def as_utworz_katalog_sesji():
-    """Tworzy osobne katalogi dla każdej sesji testowej w katalogu wyników benchmarku"""
-
-    #Utworzenie nazwy sesji na podstawie aktualnej daty i czasu w formacie YYYY-MM-DD_HH-MM-SS
-    as_nazwa_sesji = datetime.now().strftime(
-        "%Y-%m-%d_%H-%M-%S"
-    )
-
-    #Tworzenie katalogu sesji w katalogu wyników benchmarku
-    as_katalog_sesji = as_WYNIKI_PATH_DIR / as_nazwa_sesji
-
-    #Tworzenie katalogu sesji, jeśli nie istnieje
-    as_katalog_sesji.mkdir(
-        parents=True, 
-        exist_ok=False
-    )
-
-    return as_katalog_sesji
-#------------------------------------------------------------------------------------------
-
-#---------
-#Funkcja wykonania pojedyńczego renderu, dodatkowo mierzy cczas działania procesu Blender
-#---------
-def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
-    """Uruchamia renderowanie sceny testowej oraz zwraca czas wykonywania renderu"""
-
-    #Polecenie Blendera do uruchomienia renderowania sceny testowej w trybie batch (format blender.exe - b -f <numer_klatki> <scena_testowa.blend>)
-    as_command = [
-        str(as_BLENDER_PATH),
-        "-b", 
-        str(as_RENDER_PATH),
-        "-f", 
-        str(as_NUMER_KLATKI)
-    ]
-
-    print()
-    print("=" * 60)
-    print(f"Uruchamianie: {as_run_name}")
-    print(f"Scena testowa: {as_RENDER_PATH}")
-    print(f"Numer renderowanej klatki: {as_NUMER_KLATKI}")
-    print("=" * 60)
-
-    #Wyczyszczenie monitora
-    as_monitor = None
-
-    if as_monitor_gpu:
-        as_monitor = asNvidiaGpuMonitor(
-            as_gpu_index=as_GPU_INDEX,
-            as_interwal_probki=as_INTERWAL_PROBKI,
+        as_entry = ttk.Entry(
+            as_rodzic,
+            textvariable=as_zmienna
         )
 
-    #Pomiar czasu inicjalizacji wykonywania testu
-    as_czas_startu = time.perf_counter()
-
-    #Uruchamia Blender, czeka aż zakończy się render i zwraca obiekt z kodem zakończenia
-    as_proces_blendera = subprocess.Popen(as_command)
-
-    if as_monitor is not None:
-        as_monitor.as_start()
-
-    try:
-        as_kod_zwrotny = as_proces_blendera.wait()
-    finally: 
-        if as_monitor is not None:
-            as_probki_gpu = as_monitor.as_stop()
-        else:
-            as_probki_gpu = []
-
-    #Pomiar czasu zakończenia działania testu
-    as_czas_końca = time.perf_counter()
-
-    #Obliczenie czasu renderowania 
-    as_calkowity_czas_procesu = as_czas_końca - as_czas_startu
-
-    if as_kod_zwrotny != 0: 
-        raise RuntimeError(
-            f"Blender zakończył pracę z kodem błędu: {as_kod_zwrotny}"
-        )
-    
-    print()
-    print(f"Zakończono: {as_run_name}")
-    print(f"Czas wykonania: {as_calkowity_czas_procesu:.3f} sekund")
-
-    if as_monitor_gpu:
-        print(
-            f"Liczba zebranych próbek GPU: {len(as_probki_gpu)}"
+        as_entry.grid(
+            row=as_rzad,
+            column=1,
+            sticky="ew",
+            pady=5
         )
 
-        if as_monitor.as_errors:
-            print(
-                f"Liczba błędów odczytu GPU: {len(as_monitor.as_errors)}"
+        as_btn = ttk.Button(
+            as_rodzic,
+            text="Wybierz",
+            command=as_komenda_przycisk
+        )
+
+        as_btn.grid(
+            row=as_rzad,
+            column=2,
+            padx=(10, 0),
+            pady=5
+        )
+    #-----------------------------------------------------------------------------
+
+    #----------
+    #Wybór pliku blender
+    #----------
+    def as_wybierz_blender(self):
+
+        as_wybrany_path = filedialog.askopenfilename(
+            title="Wybierz program Blender",
+            filetypes=[
+                ("Program Blender", "blender.exe"),
+                ("Pliki wykonywalne", "*.exe"),
+                ("Wszystkie pliki", "*.*")
+            ]
+        )
+
+        if as_wybrany_path:
+            self.as_zmienna_blender_path.set(as_wybrany_path)
+    #----------------------------------------------------------------------------------
+
+    #----------
+    #Wybor sceny do renderowania
+    #----------
+    def as_wybierz_render(self):
+        
+        as_wybrany_path = filedialog.askopenfilename(
+            title="Wybierz scenę benchmarkową",
+            filetypes=[
+                ("Scena Blender", "*.blend"),
+                ("Wszystkie pliki", "*.*")
+            ]
+        )
+
+        if as_wybrany_path:
+            self.as_zmienna_render_path.set(
+                as_wybrany_path
             )
-    
-    #Zwrócenie czasu renderowania
-    return as_calkowity_czas_procesu, as_probki_gpu
-#------------------------------------------------------------------
+    #-----------------------------------------------------------------
 
-#-----------
-#Rozgrzewka przygotowuje GPU przed właściwą serią pomiarową, która nie jest uwzględniania w statystykach
-#-----------
-def as_renderowanie_rozgrzewkowe():
-    """Wykonuje render rozgrzewkowy bez zapisywania wyników do plisu CSV """
-
-    if not as_ROZGRZEWKA_ENABLED:
-        print("Pomijanie renderu rozgrzewkowego.")
-        return
-
-    print()
-    print("Rozpoczynanie renderu rozgrzewkowego...")
-
-    #Czas trwania renderu rozgrzewkowego
-
-    as_czas_rozgrzewki, as_nieurzywane_probki = as_renderowanie_blender(
-        as_run_name="render rozgrzewkowy",
-        as_monitor_gpu=False,
-    )
-    
-    print(f"Zakończono render rozgrzewkowy. Czas wykonania: {as_czas_rozgrzewki:.3f} sekund")
-
-    print(
-        f"Rozgrzewka zakończona. Przechodzę do właściwego renderowania testowego."
-    )
-
-    if as_PRZERWA_POMIEDZY_POMIARAMI > 0:
-        print (
-            f"Oczekiwanie {as_PRZERWA_POMIEDZY_POMIARAMI} sekund przed rozpoczęciem testowego renderowania..."
-        )
-        time.sleep(as_PRZERWA_POMIEDZY_POMIARAMI)
-#----------------------------------------------------------------
-
-#------------
-#Funkcja odpowiada za zapis nieprzetowrzonych probkek gpu
-#------------
-
-def as_zapisz_probki_gpu(
-        as_probki,
-        as_run_number,
-        as_katalog_sesji
-
-):
-    as_nazwa_pliku = f"run_{as_run_number:02d}_probki_gpu.csv"
-    as_csv_path = as_katalog_sesji / as_nazwa_pliku
-
-    with as_csv_path.open(
-        mode="w",
-        newline="",
-        encoding="utf-8-sig",
-    ) as as_plik_csv:
-        as_writer = csv.writer(
-            as_plik_csv,
-            delimiter=";"
+    #----------
+    #Wybór katalogu do zapisu wyników
+    #----------
+    def as_wybierz_wyniki(self):
+        
+        as_wybrany_path = filedialog.askdirectory(
+            title="Wybierz katalog wyników"
         )
 
-        as_writer.writerow([
-            "czas_s",
-            "nazwa_gpu",
-            "moc_w",
-            "temperatura_c",
-            "uzycie_gpu_proc",
-            "pamiec_gpu_mb"
-        ])
+        if as_wybrany_path:
+            self.as_zmienna_wyniki_path.set(
+                as_wybrany_path
+            )
+    #----------------------------------------------------------------------------
 
-        for as_probka in as_probki:
-            as_writer.writerow([
-                f"{as_probka['czas_s']:.3f}",
-                as_probka["nazwa_gpu"],
-                as_formatowanie_warunkowe(
-                    as_probka["moc_w"], 3
-                ),
-                as_formatowanie_warunkowe(
-                    as_probka["temperatura_c"], 1
-                ),
-                as_formatowanie_warunkowe(
-                    as_probka["wykorzystanie_gpu_procent"], 1
-                ),
-                as_formatowanie_warunkowe(
-                    as_probka["wykorzystanie_pamieci_mb"], 1
-                ),
-            ])
-    print(f"Próbki GPU zapisano w :\n{as_csv_path}")
-#----------------------------------------------------------------------------------------
-
-
-#--------------
-#Funkcja, która zapisuje każdy pomiar, jako słownik, a wszystkie pomiary następnie gromadzone są na liscie
-#--------------
-def as_seria_renderowania(as_katalog_sesji):
-    """Wykonuje wszystkie właściwe powtórzenia testu."""
-
-    # Lista przechowująca wyniki wszystkich pomiarów.
-    as_wyniki = []
-
-    for as_numer_testu in range(1, as_LICZBA_WYKONYWANYCH_TESTOW + 1):
-        as_run_name = (
-            f"pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}"
+    #-----------
+    #Sprawdzenie spójności danych wporwadzanych do formularza
+    #-----------
+    def as_sprawdzenie_poprawnosci_danych(self):
+  
+        as_blender_path_text = (
+            self.as_zmienna_blender_path.get().strip()
         )
 
-        as_czas_renderowania, as_probki_gpu = as_renderowanie_blender(
-            as_run_name,
-            as_monitor_gpu=True,
+        as_render_path_text = (
+            self.as_zmienna_render_path.get().strip()
         )
 
-        as_statystyki_gpu = as_oblicz_statystyki_gpu(
-            as_probki=as_probki_gpu,
-            as_calkowity_czas_procesu_s=as_czas_renderowania
+        as_wyniki_path_text = (
+            self.as_zmienna_wyniki_path.get().strip()
         )
 
-        as_koszt_energii = as_oblicz_koszt_renderu(
-            as_energia_kwh=as_statystyki_gpu["energia_kwh"],
-            as_koszt_za_kwh=as_CENA_ZA_KWH
-        )
-
-        as_statystyki_gpu["koszt_energii"] = as_koszt_energii
-
-        # Słownik opisujący jeden pomiar.
-        as_wynik = {
-            "as_numer_testu": as_numer_testu,
-            "as_data_testu": datetime.now().isoformat(
-                timespec="seconds"
-            ),
-            "as_czas_renderowania_s": as_czas_renderowania,
-            **as_statystyki_gpu
-        }
-
-        # Dodanie pojedynczego wyniku do listy.
-        as_wyniki.append(as_wynik)
-
-        as_zapisz_probki_gpu(
-            as_probki=as_probki_gpu,
-            as_run_number=as_numer_testu,
-            as_katalog_sesji=as_katalog_sesji
-        )
-
-        as_utworz_wykresy_powtorzen(
-            as_probki=as_probki_gpu,
-            as_numer_testu=as_numer_testu,
-            as_katalog_sesji=as_katalog_sesji,
-        )
-
-        as_podsumowanie_gpu_pojedynczego_renderu(as_wynik)
-
-        if as_numer_testu < as_LICZBA_WYKONYWANYCH_TESTOW:  
-            print(
-                f"Oczekiwanie {as_PRZERWA_POMIEDZY_POMIARAMI} sekund przed kolejnym pomiarem..."
+        #Sprawdzenie czy pola nie są puste
+        if not as_blender_path_text:
+            raise ValueError(
+                "Wskaż ścieżkę do programu Blender."
             )
 
-            time.sleep(
-                as_PRZERWA_POMIEDZY_POMIARAMI
+        if not as_render_path_text:
+            raise ValueError(
+                "Wskaż scenę benchmarkową."
             )
 
-    return as_wyniki
-#------------------------------------------------------------------------------------
+        if not as_wyniki_path_text:
+            raise ValueError(
+                "Wskaż katalog wyników."
+            )
 
-#------------
-#Wyświetla statystyki GPU dla jednego pomiaru
-#------------
-def as_podsumowanie_gpu_pojedynczego_renderu(as_wynik):
-
-    print()
-    print("Podsumowanie telemtrii GPU:")
-
-    print(f"Liczba próbek: {as_wynik['liczba_probek']}")
-
-    as_wyswietlanie_warunkowe(
-        "   Średnia moc",
-        as_wynik["sredni_pobor_mocy_w"],
-        "w"
-    )
-
-    as_wyswietlanie_warunkowe(
-        "   Maksymalna moc",
-        as_wynik["maksymalny_pobor_mocy_w"],
-        "w"
-    )
-
-    as_wyswietlanie_warunkowe(
-        "   Średnia temperatura",
-        as_wynik["srednia_temperatura_c"],
-        "°C"
-    )
-
-    as_wyswietlanie_warunkowe(
-        "   Maksymalna temperatura",
-        as_wynik["maksymalna_temperatura_c"],
-        "°C"
-    )
-
-    as_wyswietlanie_warunkowe(
-        "   Średnie wykorzystanie GPU",
-        as_wynik["srednie_zuzycie_procent"],
-        "%"
-    )
-
-    as_wyswietlanie_warunkowe(
-        "   Maksymalne użycie VRAM",
-        as_wynik["maksymalne_wykorzystanie_vram_mb"],
-        "MB"
-    )
-
-#-------------------------------------------------------------------------------
-
-
-#------------------
-#Z listy winików wybierane są czasy, na podstawie których obliczane są wyniki serii
-#------------------
-
-def as_oblicz_statystyki(as_wyniki):
-    """ Oblicza statystyki czasu wykonania renderowania dla wszystkich powtórzeń testu"""
-
-    as_czasy_renderowania = [as_wynik["as_czas_renderowania_s"] for as_wynik in as_wyniki]
-    
-    if len(as_czasy_renderowania) >= 2:
-        as_odchylenie_standardowe = statistics.stdev(as_czasy_renderowania)
-    else:
-        as_odchylenie_standardowe = 0.0
-
-
-    return{
-        "as_liczba_powtorzen": len(as_czasy_renderowania),
-        "as_sredni_czas_s": statistics.mean(as_czasy_renderowania),
-        "as_mediana_czasu_s": statistics.median(as_czasy_renderowania),
-        "as_minimalny_czas_s": min(as_czasy_renderowania),
-        "as_maksymalny_czas_s": max(as_czasy_renderowania),
-        "as_odchylenie_standardowe_s": as_odchylenie_standardowe
-    }
-#-------------------------------------------------------
-
-#-------------
-#Utworzony plik zawiera wszystkie wyniki właściwych prób, zapisywane w osobnych wierszach
-#-------------
-def as_zapis_pomiarow(as_wyniki, as_katalog_sesji):
-    """Zapisuje wszystkie pomiary do pliku CSV."""
-
-    as_csv_path = (as_katalog_sesji / "as_wyniki.csv")
-
-    with as_csv_path.open(
-        mode="w",
-        newline="",
-        encoding="utf-8-sig",
-    ) as as_csv_file:
-
-        as_writer = csv.writer(
-            as_csv_file,
-            delimiter=";",
+        #Utworzenie obiektów Path
+        as_blender_path = Path(
+            as_blender_path_text
         )
 
-        as_writer.writerow([
-            "numer_pomiaru",
-            "data_testu",
-            "scena",
-            "numer_klatki",
-            "calkowity_czas_s",
-            "liczba_probek_gpu",
-            "srednia_moc_w",
-            "maksymalna_moc_w",
-            "srednia_temperatura_c",
-            "maksymalna_temperatura_c",
-            "srednie_uzycie_gpu_proc",
-            "maksymalne_uzycie_pamieci_mb",
-            "energia_gpu_wh",
-            "energia_gpu_kwh",
-            "rendery_na_godzine",
-            "rendery_na_kwh",
-            "koszt_energii_renderu_zl"
-        ])
+        as_render_path = Path(
+            as_render_path_text
+        )
 
-        for as_wynik in as_wyniki:
-            as_writer.writerow([
-                as_wynik["as_numer_testu"],
-                as_wynik["as_data_testu"],
-                as_RENDER_PATH.name,
-                as_NUMER_KLATKI,
-                as_wynik["as_czas_renderowania_s"],
-                as_wynik["liczba_probek"],
-                as_formatowanie_warunkowe(
-                    as_wynik["sredni_pobor_mocy_w"]
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["maksymalny_pobor_mocy_w"]
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["srednia_temperatura_c"],
-                    2,
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["maksymalna_temperatura_c"],
-                    0,
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["srednie_zuzycie_procent"]
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["maksymalne_wykorzystanie_vram_mb"]
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["energia_wh"], 6
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["energia_kwh"], 9
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["rendery_na_godzine"], 3
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["rendery_na_kwh"], 3
-                ),
-                as_formatowanie_warunkowe(
-                    as_wynik["koszt_energii"], 6
+        as_wyniki_path = Path(
+            as_wyniki_path_text
+        )
+
+        #Pozostałe reguły sprawdzające
+        if not as_blender_path.is_file():
+            raise ValueError(
+                "Wskazany plik blender.exe nie istnieje."
+            )
+
+        if as_blender_path.name.lower() != "blender.exe":
+            raise ValueError(
+                "Wskaż prawidłowy plik blender.exe."
+            )
+
+        if not as_render_path.is_file():
+            raise ValueError(
+                "Wskazany plik sceny nie istnieje."
+            )
+
+        # suffix zwraca samo rozszerzenie, np. '.blend'.
+        if as_render_path.suffix.lower() != ".blend":
+            raise ValueError(
+                "Scena musi mieć rozszerzenie .blend."
+            )
+
+        #W przypadku wyników katalog może zostać uwtorzony później, dlatego na razie nie musi istnieć
+        if as_wyniki_path.exists():
+            if not as_wyniki_path.is_dir():
+                raise ValueError(
+                    "Wskazana ścieżka wynikowa nie jest katalogiem."
                 )
 
-            ])
-
-    print(
-        f"Zapisano pomiary:\n{as_csv_path}"
-    )
-#---------------------------------------------------------------
-
-#-------------
-#Zawiera parametry scen oraz statystyki, obliczone na podstawie właściwych pomiarów
-#-------------
-
-def as_zapisz_podsumowanie(as_statystyki_wyniki, as_nazwa_gpu, as_katalog_sesji):
-    """Zapisuje podsumowanie statystyk do .csv"""
-
-    as_csv_path = as_katalog_sesji /"as_podsumowanie.csv"
-
-    with as_csv_path.open(
-        mode="w",
-        newline="",
-        encoding="utf-8-sig",
-    ) as as_csv_file: 
-
-        as_writer = csv.writer(
-            as_csv_file,
-            delimiter=";",
+        as_numer_klatki = (
+            self.as_zmienna_numer_klatki.get()
         )
 
-        as_writer.writerow([
-            "parametr",
-            "wartość",
-        ])
+        if not 1 <= as_numer_klatki <= 100:
+            raise ValueError(
+                "Numer klatki musi mieścić się w przedziale od 1 do 100."
+            )
 
-        as_writer.writerow(["gpu", as_nazwa_gpu])
-        as_writer.writerow(["scena", as_RENDER_PATH.name,])
-        as_writer.writerow(["numer_klatki", as_NUMER_KLATKI])
+        if self.as_zmienna_liczba_testow.get() < 1:
+            raise ValueError(
+                "Liczba powtórzeń musi wynosić co najmniej 1."
+            )
 
-        as_writer.writerow(["interwał_monitorowania_s", as_INTERWAL_PROBKI])
+        if self.as_zmienna_przerwa.get() < 0:
+            raise ValueError(
+                "Przerwa między pomiarami nie może być ujemna."
+            )
 
-        as_writer.writerow([
-            "liczba_pomiarów",
-            as_statystyki_wyniki["as_liczba_powtorzen"],
-        ])
+        if self.as_zmienna_gpu_index.get() < 0:
+            raise ValueError(
+                "Indeks GPU nie może być ujemny."
+            )
 
-        as_writer.writerow([
-            "sredni_czas_s",
-            f"{as_statystyki_wyniki['as_sredni_czas_s']:.3f}"
-        ])
+        if self.as_zmienna_interwal_probki.get() <= 0:
+         raise ValueError(
+                "Interwał monitorowania musi być większy od 0."
+            )
 
-        as_writer.writerow([
-            "mediana_czasu_s",
-            f"{as_statystyki_wyniki['as_mediana_czasu_s']:.3f}"
-        ])
+        if self.as_zmienna_cena_za_kwh.get() < 0:
+            raise ValueError(
+                "Cena energii nie może być ujemna."
+            )
+    #--------------------------------------------------------------------------------------
 
-        as_writer.writerow([
-            "minimalny_czas_s",
-            f"{as_statystyki_wyniki['as_minimalny_czas_s']:.3f}"
-        ])
+    #----------
+    #Przekazanie wartości z interfejsu graficznego do as_benchmark.py
+    #----------
+    def as_przekazanie_do_benchmarku(self):
+        
+        as_benchmark.as_BLENDER_PATH = Path(
+            self.as_zmienna_blender_path.get().strip()
+        )
 
-        as_writer.writerow([
-            "maksymalny_czas_s",
-            f"{as_statystyki_wyniki['as_maksymalny_czas_s']:.3f}"
-        ])
+        as_benchmark.as_RENDER_PATH = Path(
+            self.as_zmienna_render_path.get().strip()
+        )
 
-        as_writer.writerow([
-            "odchylenie_standardowe_s",
-            f"{as_statystyki_wyniki['as_odchylenie_standardowe_s']:.3f}"
-        ])
+        as_benchmark.as_WYNIKI_PATH_DIR = Path(
+            self.as_zmienna_wyniki_path.get().strip()
+        )
 
-        as_writer.writerow([
-            "cena_energii_zl_kwh", as_CENA_ZA_KWH
-        ])
+        as_benchmark.as_NUMER_KLATKI = (
+            self.as_zmienna_numer_klatki.get()
+        )
 
-    print(f"Podsumowanie zapisano w:\n{as_csv_path}")
-#------------------------------------------------------------------------------------------
+        as_benchmark.as_LICZBA_WYKONYWANYCH_TESTOW =(
+            self.as_zmienna_liczba_testow.get()
+        )
 
-#---------------
-#Pozwala na wyświetlenie podsumowania w terminalu
-#---------------
+        as_benchmark.as_ROZGRZEWKA_ENABLED = (
+            self.as_zmienna_rozgrzewka.get()
+        )
 
-def as_wyswietl_podsumowanie(as_statystyki_wyniki):
-    """Wyświetla podsumowanie w terminalu"""
+        as_benchmark.as_PRZERWA_POMIEDZY_POMIARAMI = (
+            self.as_zmienna_przerwa.get()
+        )
 
-    print()
-    print("=" *60)
-    print("PODSUMOWANIE BENCHMARKU")
-    print("=" * 60)
+        as_benchmark.as_GPU_INDEX = (
+            self.as_zmienna_gpu_index.get()
+        )
 
-    print(
-        f"Liczba pomiarów: ",
-        f"{as_statystyki_wyniki['as_liczba_powtorzen']}"
-    )
+        as_benchmark.as_INTERWAL_PROBKI = (
+            self.as_zmienna_interwal_probki.get()
+        )
 
-    print(
-        f"Średni czas: ",
-        f"{as_statystyki_wyniki['as_sredni_czas_s']:.3f} sekund"
-    )
+        as_benchmark.as_CENA_ZA_KWH = (
+            self.as_zmienna_cena_za_kwh.get()
+        )
+    #----------------------------------------------------------------------
 
-    print(
-        f"Mediana: "
-        f"{as_statystyki_wyniki['as_mediana_czasu_s']:.3f} sekund"
-    )
+    #---------
+    #Wywołanie funkcji sprawdzającej poprawność formularza oraz uruchomienie testu
+    #---------
+    def as_rozpocznij_benchmark(self):
+        if self.as_benchmark_dziala:
+            messagebox.showwarning(
+                "Benchmark jest uruchomiony.",
+                "Proszę poczekać na zakończenie bieżącego testu."
+            )
+            return
 
-    print(
-        f"Najkrótszy czas",
-        f"{as_statystyki_wyniki['as_minimalny_czas_s']:.3f} sekund"
-    )
+        try:
+            self.as_sprawdzenie_poprawnosci_danych()
+            self.as_przekazanie_do_benchmarku()
+        except (ValueError, tk.TclError) as as_error:
+            messagebox.showerror(
+                "Nieprawidłowa konfiguracja", str(as_error)
+            )
+            return
 
-    print(
-        f"Najdłuższy czas: "
-        f"{as_statystyki_wyniki['as_maksymalny_czas_s']:.3f} sekund"
-    )
+        self.as_wyczysc_logi()
 
-    print(
-        f"Odchylenie standardowe: "
-        f"{as_statystyki_wyniki['as_odchylenie_standardowe_s']:.3f} sekund"
-    )
+        self.as_benchmark_dziala = True
 
-    print("=" * 60)
-#---------------------------------------------------------------------------------------
+        self.as_start_btn.configure(state="disabled")
 
-#-----------
-#Formatuje liczbę albo zwraca pusty tekst
-#-----------
-def as_formatowanie_warunkowe(as_wartosci, as_miejsca_po_przecinku=3):
+        self.as_progress_pbar.start(10)
 
-    if as_wartosci is None:
-        return ""
+        self.as_zmienna_status.set(
+            "Benchmark jest wykonywany"
+        )
 
-    return f"{as_wartosci:.{as_miejsca_po_przecinku}f}"
-#---------------------------------------------
+        self.as_dodaj_logi(
+            "Uruchamianie benchmarku...\n"
+        )
 
-#----------
-#Wyświetla liczbę albo informacje o braku danych
-#----------
-def as_wyswietlanie_warunkowe(as_etykieta, as_wartosci, as_jednostka):
-    if as_wartosci is None:
-        print(f"{as_etykieta}: brak danych")
-    else:
-        print(f"{as_etykieta}: {as_wartosci:.2f} {as_jednostka}")
-#--------------------------------------------------------------------------------
+        self.as_benchmark_watek = threading.Thread(
+            target=self.as_wykonaj_render,
+            name="BenchmarkThread",
+            daemon=True
+        )
 
+        self.as_benchmark_watek.start()
+    #--------------------------------------------------------
+
+    #--------
+    #Wykonanie właściwego renderu poza wątkiem GUI.
+    #--------
+    def as_wykonaj_render(self):
+
+        as_og_stdout = sys.stdout
+        as_og_stderr = sys.stderr
+
+        as_writer_kolejki = as_Przekazanie_Komunikatow_Z_Benchmarku(
+            self.as_output_queue
+        )
+
+        try:
+            sys.stdout = as_writer_kolejki
+            sys.stderr = as_writer_kolejki
+
+            as_benchmark.main()
+
+        except Exception as as_error:
+            self.as_output_queue.put(
+                "\nWystąpił nieoczekiwany błąd interfejsu: \n"
+            )
+
+            self.as_output_queue.put(
+                f"{type(as_error).__name__}: {as_error}\n"
+            )
+
+        finally:
+            sys.stdout = as_og_stdout
+            sys.stderr = as_og_stderr
+
+            self.as_root.after(
+                0,
+                self.as_benchmark_wykonany,
+            )
+    #-----------------------------------------------------------------------
+
+    #--------
+    #Przywrócenie interfejsu po zakończeniu testu
+    #--------
+    def as_benchmark_wykonany(self):
+        
+        self.as_benchmark_dziala = False
+
+        self.as_progress_pbar.stop()
+
+        self.as_start_btn.configure(state="normal")
+
+        self.as_zmienna_status.set(
+            "Benchmark został zakończony."
+        )
+
+        self.as_dodaj_logi(
+            "\nInterfejs zakończył obsługę benchmarku. \n"
+        )
+    #--------------------------------------------------------------------------------
+
+    #---------------
+    #Przeniesienie komunikatów kolejki do pola tekstowego
+    #---------------
+    def as_kolejka_wyjsciowa_procesu(self):
+
+        try:
+            while True:
+                as_text = self.as_output_queue.get_nowait()
+                self.as_dodaj_logi(as_text)
+
+        except queue.Empty:
+            pass
+
+        self.as_root.after(
+            100,
+            self.as_kolejka_wyjsciowa_procesu
+        )
+    #-----------------------------------------------
+
+    #-------
+    #Dodanie tekstu do pola logów
+    #-------
+    def as_dodaj_logi(self, as_text):
+
+        self.as_logi_text.configure(
+            state="normal"
+        )
+
+        self.as_logi_text.insert(
+            "end",
+            as_text
+        )
+
+        self.as_logi_text.see("end")
+
+        self.as_logi_text.configure(
+            state="disabled"
+        )
+    #-----------------------------
+
+    #--------
+    #Czyści pole komunikatów.
+    #--------
+
+    def as_wyczysc_logi(self):
+        
+        self.as_logi_text.configure(
+            state="normal"
+        )
+
+        self.as_logi_text.delete(
+            "1.0", "end"
+        )
+
+        self.as_logi_text.configure(
+            state="disabled"
+        )
+    #-------------------------------------------
+
+    #----------
+    #Otwarcie katalogu wyniku w Windows
+    #----------
+    def as_otworz_katalog_wynikow(self):
+
+        as_wyniki_dir = Path(
+            self.as_zmienna_wyniki_path.get().strip()
+        )
+
+        try:
+            as_wyniki_dir.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+            os.startfile(as_wyniki_dir)
+        
+        except Exception as as_error:
+            messagebox.showerror(
+                "Nie można otworzyć katalogu", str(as_error)
+            )
 
 def main():
-    try:
-        as_nazwa_gpu = as_sprawdzenie_konfiguracji()
+    
+    as_root = tk.Tk()
 
-        as_katalog_sesji = (as_utworz_katalog_sesji())
+    as_aplikacja = as_Aplikacja_Benchmark(as_root)
 
-        print("Rozpoczynanie sesji benchmarkowej.")
-        print(f"Blender: {as_BLENDER_PATH}")
-        print(f"Scena: {as_RENDER_PATH}")
-        print(f"Liczba pomiarów: {as_LICZBA_WYKONYWANYCH_TESTOW}")
-        print(f"Interwał monitorowania: {as_INTERWAL_PROBKI} s")
-        print(f"Katalog sesji: {as_katalog_sesji}")
-
-        as_renderowanie_rozgrzewkowe()
-
-        as_wyniki = as_seria_renderowania(
-            as_katalog_sesji
-        )
-
-        as_utworz_wykres_porownania(
-            as_wyniki=as_wyniki,
-            as_katalog_sesji=as_katalog_sesji
-        )
-
-        as_statystyki_wyniki = (as_oblicz_statystyki(as_wyniki))
-
-        as_zapis_pomiarow(
-            as_wyniki,
-            as_katalog_sesji,
-        )
-
-        as_zapisz_podsumowanie(
-            as_statystyki_wyniki,
-            as_nazwa_gpu,
-            as_katalog_sesji
-        )
-
-        as_wyswietl_podsumowanie(as_statystyki_wyniki)
-        print()
-        print(
-            "Benchmark zakończony powodzeniem."
-        )
-        print(
-            f"Wyniki znajdują się w:\n"
-            f"{as_katalog_sesji}"
-        )
-
-    except KeyboardInterrupt:
-        print()
-        print("Test zakończony przez użytkownika.")
-
-    except Exception as as_error:
-        print()
-        print("Nie udało się wykonać testu.")
-        print(f"Rodzaj błędu: {type(as_error).__name__}" )
-        print(f"Szczegóły: {as_error}")
-
+    as_root.mainloop()
 
 if __name__ == "__main__":
     main()
+
+
+
+
+        
+
+
+
+
+        
+
+
+
+        
+
+
+
+
+
+
+
+
+
+
+

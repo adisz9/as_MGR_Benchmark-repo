@@ -559,34 +559,50 @@ class as_Aplikacja_Benchmark:
     #-----------
     #Sprawdzenie spójności danych wporwadzanych do formularza
     #-----------
-
     def as_sprawdzenie_poprawnosci_danych(self):
-
-        as_blender_path = Path(
+  
+        as_blender_path_text = (
             self.as_zmienna_blender_path.get().strip()
         )
 
-        as_render_path = Path(
+        as_render_path_text = (
             self.as_zmienna_render_path.get().strip()
         )
 
-        as_wyniki_path_text = Path(
+        as_wyniki_path_text = (
             self.as_zmienna_wyniki_path.get().strip()
         )
+
+        #Sprawdzenie czy pola nie są puste
+        if not as_blender_path_text:
+            raise ValueError(
+                "Wskaż ścieżkę do programu Blender."
+            )
+
+        if not as_render_path_text:
+            raise ValueError(
+                "Wskaż scenę benchmarkową."
+            )
 
         if not as_wyniki_path_text:
             raise ValueError(
                 "Wskaż katalog wyników."
             )
 
+        #Utworzenie obiektów Path
+        as_blender_path = Path(
+            as_blender_path_text
+        )
+
+        as_render_path = Path(
+            as_render_path_text
+        )
+
         as_wyniki_path = Path(
             as_wyniki_path_text
         )
 
-        as_numer_klatki = (
-            self.as_zmienna_numer_klatki.get()
-        )
-
+        #Pozostałe reguły sprawdzające
         if not as_blender_path.is_file():
             raise ValueError(
                 "Wskazany plik blender.exe nie istnieje."
@@ -599,22 +615,29 @@ class as_Aplikacja_Benchmark:
 
         if not as_render_path.is_file():
             raise ValueError(
-                "Wskazany plik sceny nie itnieje."
+                "Wskazany plik sceny nie istnieje."
             )
 
-        if not as_wyniki_path.is_dir():
+        # suffix zwraca samo rozszerzenie, np. '.blend'.
+        if as_render_path.suffix.lower() != ".blend":
             raise ValueError(
-                "Wskazany plik nie jest folderem."
+                "Scena musi mieć rozszerzenie .blend."
             )
 
-        if as_render_path.name.lower() != ".blend":
-            raise ValueError(
-                "Scena musi mieć rozszerzenie .blend"
-            )
+        #W przypadku wyników katalog może zostać uwtorzony później, dlatego na razie nie musi istnieć
+        if as_wyniki_path.exists():
+            if not as_wyniki_path.is_dir():
+                raise ValueError(
+                    "Wskazana ścieżka wynikowa nie jest katalogiem."
+                )
+
+        as_numer_klatki = (
+            self.as_zmienna_numer_klatki.get()
+        )
 
         if not 1 <= as_numer_klatki <= 100:
             raise ValueError(
-                "Numer klatki musi mieścić się w przedziale od 1 do 100"
+                "Numer klatki musi mieścić się w przedziale od 1 do 100."
             )
 
         if self.as_zmienna_liczba_testow.get() < 1:
@@ -624,7 +647,7 @@ class as_Aplikacja_Benchmark:
 
         if self.as_zmienna_przerwa.get() < 0:
             raise ValueError(
-                "Przerwa między pomiarami nie może być mniejsza od 0."
+                "Przerwa między pomiarami nie może być ujemna."
             )
 
         if self.as_zmienna_gpu_index.get() < 0:
@@ -633,13 +656,13 @@ class as_Aplikacja_Benchmark:
             )
 
         if self.as_zmienna_interwal_probki.get() <= 0:
-            raise ValueError(
-                "Interwał monitorowania musi być większy niż 0"
+         raise ValueError(
+                "Interwał monitorowania musi być większy od 0."
             )
 
         if self.as_zmienna_cena_za_kwh.get() < 0:
             raise ValueError(
-                "Cena za 1kWh energii nie może być ujemna."
+                "Cena energii nie może być ujemna."
             )
     #--------------------------------------------------------------------------------------
 

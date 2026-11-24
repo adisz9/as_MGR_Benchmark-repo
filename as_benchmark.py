@@ -4,6 +4,8 @@ import csv
 import statistics
 #Pozwala na uruchomienie Blendera
 import subprocess
+#Import wątki
+import threading
 #Pomiar czasu
 import time
 #Zapis daty i godziny
@@ -62,8 +64,119 @@ as_INTERWAL_PROBKI = 0.5
 
 #Cena za 1kWh energii
 as_CENA_ZA_KWH = 1.5
+#----------------------------
 
+#--------
+#Zmienne stanu aktualnego statusu benchmarku
+#--------
+#Przechowuje informacje, że użytkownik chce przerwać test
+as_ZATRZYMAJ_EVENT = threading.Event()
+#Aktualnie działający proces Blendera
+as_AKTUALNY_PROCES = None
+#Przekazanie aktualnego postępu Benchmarku do GUI
+as_POSTEP_ZWROTNY = None
 #---------------------------------------------------------------------
+
+#------
+#Przerwanie benchmarku przez użytkownika
+#------
+class as_PrzerwanieBenchmarkError(Exception):
+    pass
+#--------------------------------------------
+
+#------
+#Przywraca stan poprzedzający rozpoczęcie nowej sesji
+#------
+def as_reset_stan_sesji():
+
+    global as_AKTUALNY_PROCES
+
+    as_ZATRZYMAJ_EVENT.clear()
+    as_AKTUALNY_PROCES=None
+#------------------------------
+
+#-------
+#Zgłasza żądanie przerwania wykonywania benchmarku
+#-------
+def as_zadanie_stop():
+
+    global as_AKTUALNY_PROCES
+    
+    as_ZATRZYMAJ_EVENT.set()
+
+    as_proces = as_AKTUALNY_PROCES
+
+    if as_proces is None:
+        return
+
+    if as_proces.poll() is not None:
+        return
+
+    print()
+    print("Zatrzymywanie procesu Blender...")
+
+    try:
+        as_proces.terminate()
+        as_proces.wait(timeout=5)
+
+    except subprocess.TimeoutExpired:
+        print(
+            "Proces nie został zakończony po poleceniu terminate."
+            f"Następuje wymuszenie zamknięcia..."
+        )
+
+        as_proces.kill()
+        as_proces.wait(timeout=5)
+    except Exception as as_error:
+        print(
+            "Próba zatrzymania procesu Blender, zakończona niepowodzeniem."
+        )
+        print(as_error)
+#---------------------------------------------
+
+#---------
+#Sprawdzenie, czy użytkownik wybrał Stop.
+#---------
+def as_sprawdz_zadanie_stop():
+
+    if as_ZATRZYMAJ_EVENT.is_set():
+        raise as_PrzerwanieBenchmarkError(
+            "Benchmark został przerwany przez użytkownika."
+        )
+#-------------------------------------------
+
+#--------
+#Przekazanie informacji o aktualnym postępie benchmarku do GUI
+#--------
+def as_przekaz_progress(as_stan, as_zakonczono, as_calosc):
+    if as_POSTEP_ZWROTNY is not None:
+        as_POSTEP_ZWROTNY(
+            as_stan,
+            as_zakonczono,
+            as_calosc
+        )
+#--------------------------------------------------------------
+
+#--------
+#Czeka określony czas, reagujac na żądanie Stop użytkownika.
+#--------
+def as_czekaj_jesli_stop(as_sekundy):
+
+    if (as_sekundy) <= 0:
+        return
+
+    as_czas_koncowy = time.perf_counter() + as_sekundy
+
+    while time.perf_counter() < as_czas_koncowy:
+        as_sprawdz_zadanie_stop()
+
+        as_pozostaly_czas = as_czas_koncowy - time.perf_counter()
+
+        as_ZATRZYMAJ_EVENT.wait(
+            timeout=min(0.2, as_pozostaly_czas)
+        )
+    as_sprawdz_zadanie_stop()
+#--------------------------------------------------------------------------------
 
 #----------
 #WALIDACJA KONFIGURACJI (wykrycie błędu zatrzymuje test)
@@ -151,6 +264,10 @@ def as_utworz_katalog_sesji():
 def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
     """Uruchamia renderowanie sceny testowej oraz zwraca czas wykonywania renderu"""
 
+    global as_AKTUALNY_PROCES
+
+    as_sprawdz_zadanie_stop()
+
     #Polecenie Blendera do uruchomienia renderowania sceny testowej w trybie batch (format blender.exe - b -f <numer_klatki> <scena_testowa.blend>)
     as_command = [
         str(as_BLENDER_PATH),
@@ -165,10 +282,13 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
     print(f"Uruchamianie: {as_run_name}")
     print(f"Scena testowa: {as_RENDER_PATH}")
     print(f"Numer renderowanej klatki: {as_NUMER_KLATKI}")
+    print(f"Monitoring GPU: {'tak' if as_monitor_gpu else 'nie'}")
     print("=" * 60)
 
     #Wyczyszczenie monitora
     as_monitor = None
+    as_probki_gpu = []
+    as_kod_zwrotny = None
 
     if as_monitor_gpu:
         as_monitor = asNvidiaGpuMonitor(
@@ -179,25 +299,37 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
     #Pomiar czasu inicjalizacji wykonywania testu
     as_czas_startu = time.perf_counter()
 
-    #Uruchamia Blender, czeka aż zakończy się render i zwraca obiekt z kodem zakończenia
-    as_proces_blendera = subprocess.Popen(as_command)
-
-    if as_monitor is not None:
-        as_monitor.as_start()
-
     try:
-        as_kod_zwrotny = as_proces_blendera.wait()
-    finally: 
+        as_AKTUALNY_PROCES = subprocess.Popen(as_command)
+        if as_monitor is not None:
+            as_monitor.as_start()
+        
+        while as_AKTUALNY_PROCES.poll() is None:
+
+            if as_ZATRZYMAJ_EVENT.is_set():
+                as_zadanie_stop()
+                break
+
+            as_ZATRZYMAJ_EVENT.wait(timeout=0.2)
+
+        as_kod_zwrotny = (
+            as_AKTUALNY_PROCES.wait()
+        )
+         
+    
+    finally:
         if as_monitor is not None:
             as_probki_gpu = as_monitor.as_stop()
-        else:
-            as_probki_gpu = []
 
-    #Pomiar czasu zakończenia działania testu
-    as_czas_końca = time.perf_counter()
+        #Pomiar czasu zakończenia działania testu
+        as_czas_końca = time.perf_counter()
 
+        as_AKTUALNY_PROCES = None
+    
     #Obliczenie czasu renderowania 
     as_calkowity_czas_procesu = as_czas_końca - as_czas_startu
+
+    as_sprawdz_zadanie_stop()
 
     if as_kod_zwrotny != 0: 
         raise RuntimeError(
@@ -217,7 +349,6 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
             print(
                 f"Liczba błędów odczytu GPU: {len(as_monitor.as_errors)}"
             )
-    
     #Zwrócenie czasu renderowania
     return as_calkowity_czas_procesu, as_probki_gpu
 #------------------------------------------------------------------
@@ -231,6 +362,16 @@ def as_renderowanie_rozgrzewkowe():
     if not as_ROZGRZEWKA_ENABLED:
         print("Pomijanie renderu rozgrzewkowego.")
         return
+
+    as_sprawdz_zadanie_stop()
+
+    as_przekaz_progress(
+        as_stan="Rozgrzewka",
+        as_zakonczono=0,
+        as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
+    )
+        
+    
 
     print()
     print("Rozpoczynanie renderu rozgrzewkowego...")
@@ -252,13 +393,12 @@ def as_renderowanie_rozgrzewkowe():
         print (
             f"Oczekiwanie {as_PRZERWA_POMIEDZY_POMIARAMI} sekund przed rozpoczęciem testowego renderowania..."
         )
-        time.sleep(as_PRZERWA_POMIEDZY_POMIARAMI)
+        as_czekaj_jesli_stop(as_PRZERWA_POMIEDZY_POMIARAMI)
 #----------------------------------------------------------------
 
 #------------
 #Funkcja odpowiada za zapis nieprzetowrzonych probkek gpu
 #------------
-
 def as_zapisz_probki_gpu(
         as_probki,
         as_run_number,
@@ -318,6 +458,17 @@ def as_seria_renderowania(as_katalog_sesji):
     as_wyniki = []
 
     for as_numer_testu in range(1, as_LICZBA_WYKONYWANYCH_TESTOW + 1):
+
+        as_sprawdz_zadanie_stop()
+
+        as_przekaz_progress(
+            as_stan=(
+                f"Pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}"
+            ),
+            as_zakonczono=as_numer_testu - 1,
+            as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
+        )
+
         as_run_name = (
             f"pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}"
         )
@@ -366,14 +517,21 @@ def as_seria_renderowania(as_katalog_sesji):
 
         as_podsumowanie_gpu_pojedynczego_renderu(as_wynik)
 
+        as_przekaz_progress(
+            as_stan=(
+                f"Ukończono pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}"
+            ),
+            as_zakonczono=as_numer_testu,
+            as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
+        )
+
         if as_numer_testu < as_LICZBA_WYKONYWANYCH_TESTOW:  
             print(
                 f"Oczekiwanie {as_PRZERWA_POMIEDZY_POMIARAMI} sekund przed kolejnym pomiarem..."
             )
+            as_czekaj_jesli_stop(as_PRZERWA_POMIEDZY_POMIARAMI)
 
-            time.sleep(
-                as_PRZERWA_POMIEDZY_POMIARAMI
-            )
+    
 
     return as_wyniki
 #------------------------------------------------------------------------------------
@@ -678,7 +836,13 @@ def as_wyswietlanie_warunkowe(as_etykieta, as_wartosci, as_jednostka):
 
 
 def main():
+
+    as_katalog_sesji = None
+    as_wyniki = []
+
     try:
+        as_reset_stan_sesji()
+
         as_nazwa_gpu = as_sprawdzenie_konfiguracji()
 
         as_katalog_sesji = (as_utworz_katalog_sesji())
@@ -695,6 +859,8 @@ def main():
         as_wyniki = as_seria_renderowania(
             as_katalog_sesji
         )
+
+        as_sprawdz_zadanie_stop()
 
         as_utworz_wykres_porownania(
             as_wyniki=as_wyniki,
@@ -715,6 +881,13 @@ def main():
         )
 
         as_wyswietl_podsumowanie(as_statystyki_wyniki)
+
+        as_przekaz_progress(
+            as_stan="Benchmark zakończony",
+            as_zakonczono=as_LICZBA_WYKONYWANYCH_TESTOW,
+            as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
+        )
+
         print()
         print(
             "Benchmark zakończony powodzeniem."
@@ -724,15 +897,56 @@ def main():
             f"{as_katalog_sesji}"
         )
 
-    except KeyboardInterrupt:
+        return{
+            "as_status": "ukonczono",
+            "as_katalog_sesji": as_katalog_sesji,
+            "as_wykonane_testy": len(as_wyniki)
+        }
+
+    except as_PrzerwanieBenchmarkError:
         print()
-        print("Test zakończony przez użytkownika.")
+        print("=" * 60),
+        print("BENCHMARK ZOSTAŁ PRZERWANY.")
+        print("=" * 60)
+
+        as_przekaz_progress(
+            as_stan="Benchmark przerwany",
+            as_zakonczono=len(as_wyniki),
+            as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
+        )
+
+        if as_katalog_sesji is not None:
+            print("Pliki ukończonych pomiarów znajduja się w:")
+            print(as_katalog_sesji)
+
+        return{
+            "as_status": "przerwano",
+            "as_katalog_sesji": as_katalog_sesji,
+            "as_wykonane_testy": len(as_wyniki)
+        }
 
     except Exception as as_error:
         print()
         print("Nie udało się wykonać testu.")
         print(f"Rodzaj błędu: {type(as_error).__name__}" )
         print(f"Szczegóły: {as_error}")
+
+        as_przekaz_progress(
+            as_stan="Wystąpił błąd.",
+            as_zakonczono=len(as_wyniki),
+            as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
+        )
+
+        return{
+            "as_status": "error",
+            "as_katalog_sesji": as_katalog_sesji,
+            "as_wykonane_testy": len(as_wyniki),
+            "as_error": str(as_error)
+        }
+    finally:
+
+        global as_AKTUALNY_PROCES
+        as_AKTUALNY_PROCES = None
 
 
 if __name__ == "__main__":

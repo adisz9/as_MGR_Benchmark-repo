@@ -44,6 +44,11 @@ class as_Aplikacja_Benchmark:
         self.as_utworz_interfejs()
         self.as_kolejka_wyjsciowa_procesu()
 
+        self.as_root.protocol(
+            "WM_DELETE_WINDOW",
+            self.as_zamknij_aplikacje,
+        )
+
 
     #--------------------
     #Przypisuje zmienne do benchmarku dodane przez okno formularza
@@ -373,6 +378,19 @@ class as_Aplikacja_Benchmark:
             side="left"
         )
 
+        self.as_stop_btn = ttk.Button(
+            as_obsluga_frame,
+            text="Przerwij benchmark",
+            command=self.as_zatrzymaj_benchmark,
+            state="disabled"
+        )
+
+        self.as_stop_btn.pack(
+            side="left",
+            padx=(10, 0)
+        )
+            
+            
         self.as_wyswietl_katalog_wynikow_btn = ttk.Button(
             as_obsluga_frame,
             text="Otwórz katalog wyników",
@@ -386,8 +404,10 @@ class as_Aplikacja_Benchmark:
 
         self.as_progress_pbar = ttk.Progressbar(
             as_obsluga_frame,
-            mode="indeterminate",
-            length=220
+            mode="determinate",
+            length=220,
+            maximum=100,
+            value=0
         )
 
         self.as_progress_pbar.pack(
@@ -556,6 +576,50 @@ class as_Aplikacja_Benchmark:
             )
     #----------------------------------------------------------------------------
 
+    #-------
+    #Odbiera postęp z wątku benchmarku i następnie przekazuje go do wątku głównego GUI
+    #-------
+
+    def as_otrzymaj_aktualizacje_postepu(
+      self,
+      as_stan,
+      as_zakonczono,
+      as_calosc      
+    ):
+        self.as_root.after(
+            0,
+            lambda: self.as_aktualizuj_postep(
+                as_stan,
+                as_zakonczono,
+                as_calosc
+            )
+        )
+    #----------------------------
+    
+    #--------
+    #Aktualizuje pasek postepu i aktualny komunikat stanu
+    #--------
+    def as_aktualizuj_postep(
+      self,
+      as_stan,
+      as_zakonczono,
+      as_calosc      
+    ):
+        if as_calosc > 0:
+            as_postep_procent = (as_zakonczono / as_calosc) * 100
+
+        else: 
+            as_postep_procent = 0
+
+        self.as_progress_pbar.configure(
+            value=as_postep_procent
+        )
+
+        self.as_zmienna_status.set(
+            f"{as_stan}. Postęp: {as_zakonczono} z {as_calosc}"
+        )
+    #----------------------------------------------------------------
+
     #-----------
     #Sprawdzenie spójności danych wporwadzanych do formularza
     #-----------
@@ -710,6 +774,10 @@ class as_Aplikacja_Benchmark:
         as_benchmark.as_CENA_ZA_KWH = (
             self.as_zmienna_cena_za_kwh.get()
         )
+
+        as_benchmark.as_POSTEP_ZWROTNY = (
+            self.as_otrzymaj_aktualizacje_postepu
+        )
     #----------------------------------------------------------------------
 
     #---------
@@ -738,7 +806,13 @@ class as_Aplikacja_Benchmark:
 
         self.as_start_btn.configure(state="disabled")
 
-        self.as_progress_pbar.start(10)
+        self.as_stop_btn.configure(
+            state="normal"
+        )
+
+        self.as_progress_pbar.configure(
+            value=0
+        )
 
         self.as_zmienna_status.set(
             "Benchmark jest wykonywany"
@@ -757,6 +831,65 @@ class as_Aplikacja_Benchmark:
         self.as_benchmark_watek.start()
     #--------------------------------------------------------
 
+    #---------
+    #Zgłasza żądanie zatrzymania benchmarku
+    #---------
+    def as_zatrzymaj_benchmark(self):
+
+        if not self.as_benchmark_dziala:
+            return
+
+        as_czy_przerwac = messagebox.askyesno(
+            "Przerwać benchmark?",
+            (
+                "Czy na pewno chcesz przerwać bieżący test?\n\n"
+                "Aktualny proces Blender zostanie zakończony, a wyniki zostaną zapisane w katalogu sesji."
+            )
+        )
+
+        if not as_czy_przerwac:
+            return
+
+        self.as_zmienna_status.set(
+            "Zatrzymywanie benchmarku..."
+        )
+
+        self.as_stop_btn.configure(
+            state="disabled"
+        )
+
+        self.as_dodaj_logi(
+            "\nUżytkownik zażądał przerwania benchmarku. \n"
+        )
+
+        threading.Thread(
+            target=as_benchmark.as_zadanie_stop,
+            name="StopBenchmarkThread",
+            daemon=True
+        ).start()
+    #--------------------------------------------------------
+
+    #---------
+    #Bezpiecznie zamykanie aplikacji
+    #---------
+    def as_zamknij_aplikacje(self):
+
+        if self.as_benchmark_dziala:
+            as_czy_przerwac = messagebox.askyesno(
+                "Benchmark jest uruchomiony",
+                (
+                    "Benchmark wciąż działa.\n\n"
+                    "Czy na pewno chcesz zatrzymać proces i zamknąć aplikację?"
+                )
+            )
+
+            if not as_czy_przerwac:
+                return
+
+            as_benchmark.as_zadanie_stop()
+
+        self.as_root.destroy()
+
     #--------
     #Wykonanie właściwego renderu poza wątkiem GUI.
     #--------
@@ -764,6 +897,11 @@ class as_Aplikacja_Benchmark:
 
         as_og_stdout = sys.stdout
         as_og_stderr = sys.stderr
+
+        as_wynik = {
+            "as_status": "as_error",
+            "as_wykonane_testy": 0
+        }
 
         as_writer_kolejki = as_Przekazanie_Komunikatow_Z_Benchmarku(
             self.as_output_queue
@@ -773,7 +911,7 @@ class as_Aplikacja_Benchmark:
             sys.stdout = as_writer_kolejki
             sys.stderr = as_writer_kolejki
 
-            as_benchmark.main()
+            as_wynik = as_benchmark.main()
 
         except Exception as as_error:
             self.as_output_queue.put(
@@ -790,25 +928,56 @@ class as_Aplikacja_Benchmark:
 
             self.as_root.after(
                 0,
-                self.as_benchmark_wykonany,
+                lambda: self.as_benchmark_wykonany(as_wynik)
             )
     #-----------------------------------------------------------------------
 
     #--------
     #Przywrócenie interfejsu po zakończeniu testu
     #--------
-    def as_benchmark_wykonany(self):
+    def as_benchmark_wykonany(self, as_wynik):
         
         self.as_benchmark_dziala = False
 
-        self.as_progress_pbar.stop()
-
         self.as_start_btn.configure(state="normal")
 
-        self.as_zmienna_status.set(
-            "Benchmark został zakończony."
+        self.as_stop_btn.configure(state="disabled")
+
+        as_status = as_wynik.get(
+            "as_status",
+            "as_error"
         )
 
+        if as_status == "ukonczono":
+            self.as_progress_pbar.configure(
+                value=100
+            )
+
+            self.as_zmienna_status.set(
+                "Benchmark zakończony prawidłowo."
+            )
+
+            self.as_dodaj_logi(
+                "\nInterfejs zakończył obsługę benchmarku. \n"
+            )
+
+        elif as_status == "przerwano":
+            self.as_zmienna_status.set(
+                "Benchmark został przerwany."
+            )
+
+            self.as_dodaj_logi(
+                "\nBenchmark został przerwany przez użytkownika. \n"
+            )
+
+        else:
+            self.as_zmienna_status.set(
+                "Benchmark zakończony błędem."
+            )
+
+            self.as_dodaj_logi(
+                "\nBenchmark zakończył się błędem.\n"
+            )
         self.as_dodaj_logi(
             "\nInterfejs zakończył obsługę benchmarku. \n"
         )

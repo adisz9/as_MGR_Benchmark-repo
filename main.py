@@ -616,7 +616,7 @@ class as_Aplikacja_Benchmark:
         )
 
         self.as_zmienna_status.set(
-            f"{as_stan. Postęp: {as_zakonczono} z {as_calosc}}"
+            f"{as_stan}. Postęp: {as_zakonczono} z {as_calosc}"
         )
     #----------------------------------------------------------------
 

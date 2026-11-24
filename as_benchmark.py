@@ -305,10 +305,14 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
             as_monitor.as_start()
         
         while as_AKTUALNY_PROCES.poll() is None:
-            if as_ZATRZYMAJ_EVENT.poll() is None:
-                as_zadanie_stop()
+
+            if as_ZATRZYMAJ_EVENT.is_set():
                 break
-        as_kod_zwrotny = as_AKTUALNY_PROCES.wait()
+            as_ZATRZYMAJ_EVENT.wait(timeout=0.2)
+
+        if as_ZATRZYMAJ_EVENT.is_set():
+            as_zadanie_stop()
+         
     
     finally:
         if as_monitor is not None:

@@ -878,7 +878,7 @@ class as_Aplikacja_Benchmark:
             as_czy_przerwac = messagebox.askyesno(
                 "Benchmark jest uruchomiony",
                 (
-                    "Benchmark wciąż działa. \n\n",
+                    "Benchmark wciąż działa.\n\n"
                     "Czy na pewno chcesz zatrzymać proces i zamknąć aplikację?"
                 )
             )
@@ -978,11 +978,6 @@ class as_Aplikacja_Benchmark:
             self.as_dodaj_logi(
                 "\nBenchmark zakończył się błędem.\n"
             )
-
-        self.as_zmienna_status.set(
-            "Benchmark został zakończony."
-        )
-
         self.as_dodaj_logi(
             "\nInterfejs zakończył obsługę benchmarku. \n"
         )

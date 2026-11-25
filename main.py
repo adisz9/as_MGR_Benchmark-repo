@@ -98,6 +98,32 @@ class as_Aplikacja_Benchmark:
         self.as_zmienna_status = tk.StringVar(
             value="Program jest gotowy."
         )
+
+        self.as_zmienna_moc_live = tk.StringVar(
+            value="== W"
+        )
+
+        self.as_zmienna_temperatura_live = tk.StringVar(
+            value="== °C"
+        )
+
+        self.as_zmienna_zuzycie_live = tk.StringVar(
+            value="== %"
+        )
+
+        self.as_zmienna_pamiec_live = tk.StringVar(
+            value="== MB"
+        )
+
+        self.as_zmienna_liczba_probki_live = tk.StringVar(
+            value="0"
+        )
+
+        self.as_zmienna_nazwa_gpu_live = tk.StringVar(
+            value="Brak aktywnego pomiaru"
+        )
+
+        self.as_aktualna_liczba_probki = 0
     #--------------------------------------------------------------------
 
     #------------
@@ -435,6 +461,72 @@ class as_Aplikacja_Benchmark:
             anchor="w",
         )
 
+        as_telemetria_frame = ttk.LabelFrame(
+            as_glowny_frame,
+            text="Telemetria GPU w czasie rzeczywistym",
+            padding=10
+        )
+
+        as_telemetria_frame.pack(
+            fill="x",
+            pady=(0, 10)
+        )
+
+        for as_numer_kolumny in range(5):
+            as_telemetria_frame.columnconfigure(
+                as_numer_kolumny,
+                weight=1
+            )
+
+        as_nazwa_gpu_lbl = ttk.Label(
+            as_telemetria_frame,
+            textvariable=self.as_zmienna_nazwa_gpu_live,
+            font=("Times New Roman", 10, "bold")
+        )
+
+        as_nazwa_gpu_lbl.grid(
+            row=0,
+            column=0,
+            columnspan=5,
+            sticky="w",
+            pady=(0, 8)
+        )
+
+        self.as_utworz_przedmiot_telemetri(
+            as_rodzic = as_telemetria_frame,
+            as_kolumna = 0,
+            as_tytul = "Moc GPU",
+            as_zmienna = self.as_zmienna_moc_live
+        )
+
+        self.as_utworz_przedmiot_telemetri(
+            as_rodzic = as_telemetria_frame,
+            as_kolumna = 1,
+            as_tytul = "Temperatura",
+            as_zmienna = self.as_zmienna_temperatura_live
+        )
+
+        self.as_utworz_przedmiot_telemetri(
+            as_rodzic = as_telemetria_frame,
+            as_kolumna = 2,
+            as_tytul = "Wykorzystanie",
+            as_zmienna = self.as_zmienna_zuzycie_live
+        )
+
+        self.as_utworz_przedmiot_telemetri(
+            as_rodzic = as_telemetria_frame,
+            as_kolumna = 3,
+            as_tytul = "Liczba próbek",
+            as_zmienna = self.as_zmienna_liczba_probki_live
+        )
+
+        self.as_utworz_przedmiot_telemetri(
+            as_rodzic = as_telemetria_frame,
+            as_kolumna = 4,
+            as_tytul = "Pamięć VRAM",
+            as_zmienna = self.as_zmienna_pamiec_live
+        )
+
         as_logi_frame = ttk.LabelFrame(
             as_glowny_frame,
             text="Przebieg benchmarku",
@@ -523,6 +615,51 @@ class as_Aplikacja_Benchmark:
             pady=5
         )
     #-----------------------------------------------------------------------------
+
+    #------------
+    #Tworzy element panelu telemetrii
+    #------------
+    def as_utworz_przedmiot_telemetri(
+        self,
+        as_rodzic,
+        as_kolumna,
+        as_tytul,
+        as_zmienna
+    ): 
+
+        as_przedmiot_frame = ttk.Frame(
+            as_rodzic,
+            padding=(8, 4)
+        )
+
+        as_przedmiot_frame.grid(
+            row=1,
+            column=as_kolumna,
+            sticky="nsew",
+            padx=3
+        )
+
+        as_tytul_lbl = ttk.Label(
+            as_przedmiot_frame,
+            text=as_tytul
+        )
+
+        as_tytul_lbl.pack(
+            anchor="center"
+        )
+
+        as_wartosc_lbl = ttk.Label(
+            as_przedmiot_frame,
+            textvariable=as_zmienna,
+            font=("Times New Roman", 14, "bold")
+        )
+
+        as_wartosc_lbl.pack(
+            anchor="center",
+            pady=(3, 0)     
+        )
+    #-------------------------------------------------
+
 
     #----------
     #Wybór pliku blender
@@ -618,7 +755,101 @@ class as_Aplikacja_Benchmark:
         self.as_zmienna_status.set(
             f"{as_stan}. Postęp: {as_zakonczono} z {as_calosc}"
         )
+
+        #W przypadku rozpoczęcia nowego pomiaru liczniki powinny zostać zresetowane
+        if as_stan.startswith("Pomiar "):
+            self.as_reset_telemetria_live()
+
+        #Po zakończeniu właściwego pomiaru. Telemetria jest zerowana 
+        # przed rozpoczęciem przerwy między renderami
+        elif as_stan.startswith("Ukończono pomiar "):
+            self.as_reset_telemetria_live()
+
     #----------------------------------------------------------------
+
+    #-----------
+    #Odbierz próbkę z wątku monitoringu GPU i przekazuje do głównego wątku Tkinter
+    #-----------
+    def as_otrzymaj_probke_telemetrii(self, as_probka):
+        self.as_root.after(
+            0,
+            lambda as_dane_probki = as_probka:(
+                self.as_aktualizuj_telemetrie(as_dane_probki)
+            )
+        )
+    #------------------------------------------
+
+    #----------
+    #Aktualizuje wartości telemetri wyświetlanie w oknie aplikacji
+    #----------
+    def as_aktualizuj_telemetrie(self, as_probka):
+        
+        self.as_aktualna_liczba_probki += 1
+
+        as_nazwa_gpu = as_probka.get("nazwa_gpu")
+        as_moc_w = as_probka.get("moc_w")
+        as_temperatura_c = as_probka.get("temperatura_c")
+        as_uzycie_gpu_proc = as_probka.get("wykorzystanie_gpu_procent")
+        as_pamiec_gpu_mb = as_probka.get("wykorzystanie_pamieci_mb")
+
+        if as_nazwa_gpu:
+            self.as_zmienna_nazwa_gpu_live.set(
+                as_nazwa_gpu
+            )
+
+        self.as_zmienna_moc_live.set(
+            self.as_formatuj_wartosc_live(
+                as_moc_w,
+                "w",
+                as_miejsca_dziesietne=1
+            )
+        )
+
+        self.as_zmienna_temperatura_live.set(
+            self.as_formatuj_wartosc_live(
+                as_temperatura_c,
+                "°C",
+                as_miejsca_dziesietne=0
+            )
+        )
+
+        self.as_zmienna_zuzycie_live.set(
+            self.as_formatuj_wartosc_live(
+                as_uzycie_gpu_proc,
+                "%",
+                as_miejsca_dziesietne=0
+            )
+        )
+
+        self.as_zmienna_pamiec_live.set(
+            self.as_formatuj_wartosc_live(
+                as_pamiec_gpu_mb,
+                "MB",
+                as_miejsca_dziesietne=0
+            )
+        )
+
+        self.as_zmienna_liczba_probki_live.set(
+            str(self.as_aktualna_liczba_probki)
+        )
+    #---------------------------------------------------
+
+    #------
+    #Statyczna metoda do formatowania bieżącej wartości telemetrii
+    #------
+    
+    @staticmethod
+    def as_formatuj_wartosc_live(
+        as_wartosc,
+        as_jednostka,
+        as_miejsca_dziesietne=1
+
+    ): 
+        if as_wartosc is None:
+            return f"== {as_jednostka}"
+
+        return f"{as_wartosc:.{as_miejsca_dziesietne}f} {as_jednostka}"
+
 
     #-----------
     #Sprawdzenie spójności danych wporwadzanych do formularza
@@ -775,11 +1006,32 @@ class as_Aplikacja_Benchmark:
             self.as_zmienna_cena_za_kwh.get()
         )
 
-        as_benchmark.as_POSTEP_ZWROTNY = (
+        as_benchmark.as_CALLBACK_POSTEP = (
             self.as_otrzymaj_aktualizacje_postepu
+        )
+
+        as_benchmark.as_CALLBACK_TELEMETRIA = (
+            self.as_otrzymaj_probke_telemetrii
         )
     #----------------------------------------------------------------------
 
+    #----------
+    #Wyczyszczenie bieżącej wartości telemetrii
+    #----------
+    def as_reset_telemetria_live(self):
+
+        self.as_aktualna_liczba_probki= 0
+
+        self.as_zmienna_nazwa_gpu_live.set(
+            "Oczekiwanie na pomiar GPU..."
+        )
+
+        self.as_zmienna_moc_live.set("-- W")
+        self.as_zmienna_temperatura_live.set("-- °C")
+        self.as_zmienna_zuzycie_live.set("-- %")
+        self.as_zmienna_pamiec_live.set("-- MB")
+        self.as_zmienna_liczba_probki_live.set("0")
+    #-------------------------------------------------------
     #---------
     #Wywołanie funkcji sprawdzającej poprawność formularza oraz uruchomienie testu
     #---------
@@ -801,6 +1053,7 @@ class as_Aplikacja_Benchmark:
             return
 
         self.as_wyczysc_logi()
+        self.as_reset_telemetria_live()
 
         self.as_benchmark_dziala = True
 
@@ -943,6 +1196,9 @@ class as_Aplikacja_Benchmark:
 
         self.as_stop_btn.configure(state="disabled")
 
+        #Przywrócenie początkowych wartości panelu telemetrii
+        self.as_reset_telemetria_live()
+
         as_status = as_wynik.get(
             "as_status",
             "as_error"
@@ -959,6 +1215,14 @@ class as_Aplikacja_Benchmark:
 
             self.as_dodaj_logi(
                 "\nInterfejs zakończył obsługę benchmarku. \n"
+            )
+
+            as_aktualna_nazwa_gpu = (
+                self.as_zmienna_nazwa_gpu_live.get()
+            )
+
+            self.as_zmienna_nazwa_gpu_live.set(
+                as_aktualna_nazwa_gpu
             )
 
         elif as_status == "przerwano":
@@ -1073,28 +1337,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-
-
-        
-
-
-
-
-        
-
-
-
-        
-
-
-
-
-
-
-
-
-
-
-

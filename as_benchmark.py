@@ -74,7 +74,9 @@ as_ZATRZYMAJ_EVENT = threading.Event()
 #Aktualnie działający proces Blendera
 as_AKTUALNY_PROCES = None
 #Przekazanie aktualnego postępu Benchmarku do GUI
-as_POSTEP_ZWROTNY = None
+as_CALLBACK_POSTEP = None
+#Przekazanie aktualnej telemetrii do GUI
+as_CALLBACK_TELEMETRIA = None
 #---------------------------------------------------------------------
 
 #------
@@ -148,14 +150,22 @@ def as_sprawdz_zadanie_stop():
 #--------
 #Przekazanie informacji o aktualnym postępie benchmarku do GUI
 #--------
-def as_przekaz_progress(as_stan, as_zakonczono, as_calosc):
-    if as_POSTEP_ZWROTNY is not None:
-        as_POSTEP_ZWROTNY(
+def as_przekaz_postep(as_stan, as_zakonczono, as_calosc):
+    if as_CALLBACK_POSTEP is not None:
+        as_CALLBACK_POSTEP(
             as_stan,
             as_zakonczono,
             as_calosc
         )
 #--------------------------------------------------------------
+
+#-------
+#Przekazuje bieżącą próbkę GPU do GUI
+#-------
+def as_przekaz_telemetria(as_probka):
+    if as_CALLBACK_TELEMETRIA is not None:
+        as_CALLBACK_TELEMETRIA(as_probka)
+#-------------------------------------------------------------------
 
 #--------
 #Czeka określony czas, reagujac na żądanie Stop użytkownika.
@@ -294,6 +304,7 @@ def as_renderowanie_blender(as_run_name, as_monitor_gpu=True):
         as_monitor = asNvidiaGpuMonitor(
             as_gpu_index=as_GPU_INDEX,
             as_interwal_probki=as_INTERWAL_PROBKI,
+            as_callback_probka=as_przekaz_telemetria,
         )
 
     #Pomiar czasu inicjalizacji wykonywania testu
@@ -365,7 +376,7 @@ def as_renderowanie_rozgrzewkowe():
 
     as_sprawdz_zadanie_stop()
 
-    as_przekaz_progress(
+    as_przekaz_postep(
         as_stan="Rozgrzewka",
         as_zakonczono=0,
         as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
@@ -461,7 +472,7 @@ def as_seria_renderowania(as_katalog_sesji):
 
         as_sprawdz_zadanie_stop()
 
-        as_przekaz_progress(
+        as_przekaz_postep(
             as_stan=(
                 f"Pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}"
             ),
@@ -517,7 +528,7 @@ def as_seria_renderowania(as_katalog_sesji):
 
         as_podsumowanie_gpu_pojedynczego_renderu(as_wynik)
 
-        as_przekaz_progress(
+        as_przekaz_postep(
             as_stan=(
                 f"Ukończono pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}"
             ),
@@ -882,7 +893,7 @@ def main():
 
         as_wyswietl_podsumowanie(as_statystyki_wyniki)
 
-        as_przekaz_progress(
+        as_przekaz_postep(
             as_stan="Benchmark zakończony",
             as_zakonczono=as_LICZBA_WYKONYWANYCH_TESTOW,
             as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
@@ -909,7 +920,7 @@ def main():
         print("BENCHMARK ZOSTAŁ PRZERWANY.")
         print("=" * 60)
 
-        as_przekaz_progress(
+        as_przekaz_postep(
             as_stan="Benchmark przerwany",
             as_zakonczono=len(as_wyniki),
             as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
@@ -931,7 +942,7 @@ def main():
         print(f"Rodzaj błędu: {type(as_error).__name__}" )
         print(f"Szczegóły: {as_error}")
 
-        as_przekaz_progress(
+        as_przekaz_postep(
             as_stan="Wystąpił błąd.",
             as_zakonczono=len(as_wyniki),
             as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW

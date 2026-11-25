@@ -10,24 +10,22 @@ class asNvidiaGpuMonitor:
     Monitoring działa w osobnym wątku, dzięki czemu dane GPU mogą być zbierane równolegle z renderowaniem.
     """
 
-    def __init__(
-        self,
-        as_gpu_index=0,
-        as_interwal_probki=0.5,
-    ):
-        """
-        Przygotowuje obiekt monitorujący.
-        as_gpu_index:
-            Indeks monitorowanej karty NVIDIA. Wartość 0 oznacza pierwszą kartę.
-        as_interwal_probki:
-            Przerwa pomiędzy kolejnymi odczytami GPU.
-        """
+    def __init__(self, as_gpu_index=0, as_interwal_probki=0.5, as_callback_probka=None):
+        #
+        #Przygotowuje obiekt monitorujący.
+        #as_gpu_index:
+        #    Indeks monitorowanej karty NVIDIA. Wartość 0 oznacza pierwszą kartę.
+        #as_interwal_probki:
+        #    Przerwa pomiędzy kolejnymi odczytami GPU.
 
         # Numer karty GPU odczytywanej przez nvidia-smi.
         self.as_gpu_index = as_gpu_index
 
         # Odstęp pomiędzy próbkami telemetrii.
         self.as_interwal_probki = as_interwal_probki
+
+        #Call back wywoływany po pobraniu kazdej próbki GPU
+        self.as_callback_probka = as_callback_probka
 
         # Lista wszystkich poprawnie pobranych próbek GPU.
         self.as_samples = []
@@ -198,6 +196,13 @@ class asNvidiaGpuMonitor:
 
                 # Dodanie próbki do listy wyników.
                 self.as_samples.append(as_dane_gpu)
+
+                if self.as_callback_probka is not None:
+                    try:
+                        self.as_callback_probka(as_dane_gpu.copy())
+                    
+                    except Exception as as_error:
+                        self.as_errors.append("Błąd callbacku próbki GPU: " f"{as_error}")
 
             # Oczekiwanie do następnej próbki.
             self._as_stop_event.wait(self.as_interwal_probki)

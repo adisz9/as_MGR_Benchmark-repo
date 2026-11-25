@@ -756,9 +756,15 @@ class as_Aplikacja_Benchmark:
             f"{as_stan}. Postęp: {as_zakonczono} z {as_calosc}"
         )
 
-        if (as_stan.startswith("Pomiar ") and not as_stan.startswith("Ukończono")):
-            self.as_aktualna_liczba_probki = 0
-            self.as_zmienna_liczba_probki_live.set("0")
+        #W przypadku rozpoczęcia nowego pomiaru liczniki powinny zostać zresetowane
+        if as_stan.startswith("Pomiar "):
+            self.as_reset_telemetria_live()
+
+        #Po zakończeniu właściwego pomiaru. Telemetria jest zerowana 
+        # przed rozpoczęciem przerwy między renderami
+        elif as_stan.startswith("Ukończono pomiar "):
+            self.as_reset_telemetria_live()
+
     #----------------------------------------------------------------
 
     #-----------

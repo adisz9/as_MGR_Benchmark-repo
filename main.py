@@ -100,19 +100,19 @@ class as_Aplikacja_Benchmark:
         )
 
         self.as_zmienna_moc_live = tk.StringVar(
-            value="--W"
+            value="== W"
         )
 
         self.as_zmienna_temperatura_live = tk.StringVar(
-            value="-- °C"
+            value="== °C"
         )
 
         self.as_zmienna_zuzycie_live = tk.StringVar(
-            value="-- %"
+            value="== %"
         )
 
         self.as_zmienna_pamiec_live = tk.StringVar(
-            value="-- MB"
+            value="== MB"
         )
 
         self.as_zmienna_liczba_probki_live = tk.StringVar(
@@ -783,8 +783,8 @@ class as_Aplikacja_Benchmark:
         as_nazwa_gpu = as_probka.get("nazwa_gpu")
         as_moc_w = as_probka.get("moc_w")
         as_temperatura_c = as_probka.get("temperatura_c")
-        as_uzycie_gpu_proc = as_probka.get("uzycie_gpu_proc")
-        as_pamiec_gpu_mb = as_probka.get("pamiec_gpu_mb")
+        as_uzycie_gpu_proc = as_probka.get("wykorzystanie_gpu_procent")
+        as_pamiec_gpu_mb = as_probka.get("wykorzystanie_pamieci_mb")
 
         if as_nazwa_gpu:
             self.as_zmienna_nazwa_gpu_live.set(
@@ -1189,6 +1189,9 @@ class as_Aplikacja_Benchmark:
         self.as_start_btn.configure(state="normal")
 
         self.as_stop_btn.configure(state="disabled")
+
+        #Przywrócenie początkowych wartości panelu telemetrii
+        self.as_reset_telemetria_live()
 
         as_status = as_wynik.get(
             "as_status",

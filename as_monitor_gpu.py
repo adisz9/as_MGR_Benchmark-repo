@@ -188,11 +188,14 @@ class asNvidiaGpuMonitor:
             as_dane_gpu = self._as_read_gpu_data()
 
             if as_dane_gpu is not None:
+                as_znacznik_czasu_unix_s = time.time()
+
                 # Czas od rozpoczęcia monitorowania.
                 as_czas_trwania = (as_czas_probkowania - self._as_start_time)
 
                 # Dodanie czasu do słownika próbki.
                 as_dane_gpu["czas_s"] = (as_czas_trwania)
+                as_dane_gpu["as_znacznik_czasu_unix_s"] = as_znacznik_czasu_unix_s
 
                 # Dodanie próbki do listy wyników.
                 self.as_samples.append(as_dane_gpu)

@@ -1597,7 +1597,7 @@ def main():
             as_katalog_sesji
         )
 
-        as_wyswietl_podsumowanie(as_statystyki_wyniki)
+        as_wyswietl_podsumowanie(as_statystyki_wyniki, as_wyniki)
 
         as_przekaz_postep(
             as_stan="Benchmark zakończony",

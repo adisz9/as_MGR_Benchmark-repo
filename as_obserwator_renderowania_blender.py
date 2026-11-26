@@ -160,7 +160,7 @@ as_usun_istniejacy_handler(
 )
 
 as_usun_istniejacy_handler(
-    bpy.app.handlers.render_compele,
+    bpy.app.handlers.render_complete,
     as_handler_ukonczony_render
 )
 

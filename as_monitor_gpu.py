@@ -174,37 +174,42 @@ class asNvidiaGpuMonitor:
     #------------------------------------------------------------------------
 
     #-------------
-    #Pętla monitorowania
+    #Pętla monitorowania pobiera próbki w osobnym wątku
     #-------------
     def _as_monitoring_loop(self):
-        """Pętla monitorowania wykonywana w osobnym wątku."""
+        #
+        #Każda próbka otrzymuje:
+        #- czas względny od uruchomienia monitoringu,
+        #- bezwzględny znacznik czasu UNIX.
 
-        # Pętla działa do momentu ustawienia stop_event.
         while not self._as_stop_event.is_set():
-            # Zapamiętanie czasu rozpoczęcia próbki.
+            # Czas względny do mierzenia przebiegu pomiaru.
             as_czas_probkowania = time.perf_counter()
 
-            # Pobranie jednej próbki z nvidia-smi.
+            # Czas UNIX pozwalający porównać próbkę
+            # ze znacznikami utworzonymi przez Blender.
+            as_znacznik_czasu_unix_s = time.time()
+
             as_dane_gpu = self._as_read_gpu_data()
 
             if as_dane_gpu is not None:
-                # Czas od rozpoczęcia monitorowania.
                 as_czas_trwania = (as_czas_probkowania - self._as_start_time)
 
-                # Dodanie czasu do słownika próbki.
                 as_dane_gpu["czas_s"] = (as_czas_trwania)
 
-                # Dodanie próbki do listy wyników.
+                as_dane_gpu["znacznik_czasu_unix_s"] = as_znacznik_czasu_unix_s
+
                 self.as_samples.append(as_dane_gpu)
 
                 if self.as_callback_probka is not None:
                     try:
                         self.as_callback_probka(as_dane_gpu.copy())
-                    
-                    except Exception as as_error:
-                        self.as_errors.append("Błąd callbacku próbki GPU: " f"{as_error}")
 
-            # Oczekiwanie do następnej próbki.
+                    except Exception as as_error:
+                        self.as_errors.append(
+                            "Błąd callbacku próbki GPU: {as_error}"
+                        )
+
             self._as_stop_event.wait(self.as_interwal_probki)
     #-----------------------------------------------------------------------------------
 

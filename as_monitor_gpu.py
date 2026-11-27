@@ -174,16 +174,13 @@ class asNvidiaGpuMonitor:
     #------------------------------------------------------------------------
 
     #-------------
-    #Pętla monitorowania
+    #Pętla monitorowania pobiera próbki w osobnym wątku
     #-------------
     def _as_monitoring_loop(self):
-        """
-        Pobiera próbki GPU w osobnym wątku.
-
-        Każda próbka otrzymuje:
-        - czas względny od uruchomienia monitoringu,
-        - bezwzględny znacznik czasu UNIX.
-        """
+        #
+        #Każda próbka otrzymuje:
+        #- czas względny od uruchomienia monitoringu,
+        #- bezwzględny znacznik czasu UNIX.
 
         while not self._as_stop_event.is_set():
             # Czas względny do mierzenia przebiegu pomiaru.
@@ -196,38 +193,24 @@ class asNvidiaGpuMonitor:
             as_dane_gpu = self._as_read_gpu_data()
 
             if as_dane_gpu is not None:
-                as_czas_trwania = (
-                    as_czas_probkowania
-                    - self._as_start_time
-                )
+                as_czas_trwania = (as_czas_probkowania - self._as_start_time)
 
-                as_dane_gpu["czas_s"] = (
-                    as_czas_trwania
-                )
+                as_dane_gpu["czas_s"] = (as_czas_trwania)
 
-                as_dane_gpu[
-                    "znacznik_czasu_unix_s"
-                ] = as_znacznik_czasu_unix_s
+                as_dane_gpu["znacznik_czasu_unix_s"] = as_znacznik_czasu_unix_s
 
-                self.as_samples.append(
-                    as_dane_gpu
-                )
+                self.as_samples.append(as_dane_gpu)
 
                 if self.as_callback_probka is not None:
                     try:
-                        self.as_callback_probka(
-                            as_dane_gpu.copy()
-                        )
+                        self.as_callback_probka(as_dane_gpu.copy())
 
                     except Exception as as_error:
                         self.as_errors.append(
-                            "Błąd callbacku próbki GPU: "
-                            f"{as_error}"
+                            "Błąd callbacku próbki GPU: {as_error}"
                         )
 
-            self._as_stop_event.wait(
-                self.as_interwal_probki
-            )
+            self._as_stop_event.wait(self.as_interwal_probki)
     #-----------------------------------------------------------------------------------
 
     #-----------------

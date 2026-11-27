@@ -586,17 +586,6 @@ def as_zapisz_probki_gpu(
 #--------------
 def as_seria_renderowania(as_katalog_sesji):
    
-    """
-    Dla każdego pomiaru:
-    - tworzy ścieżkę pliku znaczników JSON,
-    - uruchamia Blender i monitoring GPU,
-    - wybiera próbki właściwej fazy renderowania,
-    - oblicza statystyki całego procesu,
-    - oblicza statystyki właściwego renderu,
-    - zapisuje próbki GPU i tworzy wykresy,
-    - dodaje wynik pomiaru do listy.
-    """
-
     # Lista wszystkich ukończonych pomiarów.
     as_wyniki = []
 
@@ -617,10 +606,6 @@ def as_seria_renderowania(as_katalog_sesji):
             as_katalog_sesji / (f"test_{as_numer_testu:02d}_render_markers.json")
         )
 
-        # Funkcja zwraca:
-        # 1. całkowity czas procesu Blender,
-        # 2. wszystkie próbki GPU,
-        # 3. znaczniki właściwego renderowania.
         ( as_czas_procesu_s, as_probki_gpu, as_znaczniki_renderowania) = as_renderowanie_blender(
             as_run_name=as_run_name,
             as_znaczniki_sciezka=(as_znaczniki_sciezka),
@@ -635,8 +620,7 @@ def as_seria_renderowania(as_katalog_sesji):
             )
         )
 
-        # Czas właściwego renderowania odczytany
-        # ze znaczników zapisanych przez Blender.
+        # Czas właściwego renderowania odczytany ze znaczników zapisanych przez Blender.
         as_czas_wlasciwego_renderowania_s = None
 
         if as_znaczniki_renderowania:
@@ -650,8 +634,7 @@ def as_seria_renderowania(as_katalog_sesji):
             )
         )
 
-        # Statystyki obejmujące tylko właściwą
-        # fazę renderowania.
+        # Statystyki obejmujące tylko właściwą fazę renderowania.
         if (
             as_czas_wlasciwego_renderowania_s is not None and as_czas_wlasciwego_renderowania_s > 0 and len(
                 as_probki_wlasciwego_renderowania ) >= 2
@@ -973,189 +956,137 @@ def as_zapis_pomiarow(
 
                 # Czasy
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "as_czas_procesu_s"
-                    ),
-                    6,
+                    as_wynik.get("as_czas_procesu_s"),
+                    6
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "as_wlasciwy_czas_renderowania_s"
-                    ),
-                    6,
+                    as_wynik.get("as_wlasciwy_czas_renderowania_s"),
+                    6
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "as_narzut_procesu_s"
-                    ),
-                    6,
+                    as_wynik.get("as_narzut_procesu_s"),
+                    6
                 ),
 
                 # Telemetria całego procesu
-                as_wynik.get(
-                    "liczba_probek",
-                    0,
+                as_wynik.get("liczba_probek",
+                    0
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "sredni_pobor_mocy_w"
-                    ),
-                    3,
+                    as_wynik.get("sredni_pobor_mocy_w"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "maksymalny_pobor_mocy_w"
-                    ),
-                    3,
+                    as_wynik.get("maksymalny_pobor_mocy_w"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "srednia_temperatura_c"
-                    ),
-                    2,
+                    as_wynik.get("srednia_temperatura_c"),
+                    2
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "maksymalna_temperatura_c"
-                    ),
-                    0,
+                    as_wynik.get("maksymalna_temperatura_c"),
+                    0
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "srednie_zuzycie_procent"
-                    ),
-                    3,
+                    as_wynik.get("srednie_zuzycie_procent"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "maksymalne_wykorzystanie_vram_mb"
-                    ),
-                    1,
+                    as_wynik.get("maksymalne_wykorzystanie_vram_mb"),
+                    1
                 ),
 
                 # Energia całego procesu
-                as_formatowanie_warunkowe(
-                    as_wynik.get("energia_wh"),
-                    9,
+                as_formatowanie_warunkowe(as_wynik.get("energia_wh"),
+                    9
+                ),
+
+                as_formatowanie_warunkowe(as_wynik.get("energia_kwh"),
+                    12
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get("energia_kwh"),
-                    12,
+                    as_wynik.get("rendery_na_godzine"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "rendery_na_godzine"
-                    ),
-                    3,
+                    as_wynik.get("rendery_na_kwh"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "rendery_na_kwh"
-                    ),
-                    3,
-                ),
-
-                as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "koszt_energii"
-                    ),
-                    9,
+                    as_wynik.get("koszt_energii"),
+                    9
                 ),
 
                 # Telemetria właściwego renderu
-                as_wynik.get(
-                    "render_liczba_probek",
-                    0,
+                as_wynik.get("render_liczba_probek", 0 ),
+
+                as_formatowanie_warunkowe(
+                    as_wynik.get("render_sredni_pobor_mocy_w"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_sredni_pobor_mocy_w"
-                    ),
-                    3,
+                    as_wynik.get("render_maksymalny_pobor_mocy_w"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_maksymalny_pobor_mocy_w"
-                    ),
-                    3,
+                    as_wynik.get("render_srednia_temperatura_c"),
+                    2
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_srednia_temperatura_c"
-                    ),
-                    2,
+                    as_wynik.get("render_maksymalna_temperatura_c"),
+                    0
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_maksymalna_temperatura_c"
-                    ),
-                    0,
+                    as_wynik.get("render_srednie_zuzycie_procent"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_srednie_zuzycie_procent"
-                    ),
-                    3,
-                ),
-
-                as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_maksymalne_wykorzystanie_vram_mb"
-                    ),
-                    1,
+                    as_wynik.get("render_maksymalne_wykorzystanie_vram_mb"),
+                    1
                 ),
 
                 # Energia właściwego renderu
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_energia_wh"
-                    ),
-                    9,
+                    as_wynik.get("render_energia_wh"),
+                    9
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_energia_kwh"
-                    ),
-                    12,
+                    as_wynik.get("render_energia_kwh"),
+                    12
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_rendery_na_godzine"
-                    ),
-                    3,
+                    as_wynik.get("render_rendery_na_godzine"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_rendery_na_kwh"
-                    ),
-                    3,
+                    as_wynik.get("render_rendery_na_kwh"),
+                    3
                 ),
 
                 as_formatowanie_warunkowe(
-                    as_wynik.get(
-                        "render_koszt_energii"
-                    ),
-                    9,
-                ),
+                    as_wynik.get("render_koszt_energii"),
+                    9
+                )
             ])
 
     print(
@@ -1254,44 +1185,32 @@ def as_wyswietl_podsumowanie(
 
     print(
         "Liczba pomiarów: "
-        f"{as_statystyki_wyniki[
-            'as_liczba_powtorzen'
-        ]}"
+        f"{as_statystyki_wyniki['as_liczba_powtorzen']}"
     )
 
     print(
         "Średni czas całego procesu: "
-        f"{as_statystyki_wyniki[
-            'as_sredni_czas_s'
-        ]:.3f} s"
+        f"{as_statystyki_wyniki['as_sredni_czas_s']:.3f} s"
     )
 
     print(
         "Mediana czasu całego procesu: "
-        f"{as_statystyki_wyniki[
-            'as_mediana_czasu_s'
-        ]:.3f} s"
+        f"{as_statystyki_wyniki['as_mediana_czasu_s']:.3f} s"
     )
 
     print(
         "Najkrótszy czas całego procesu: "
-        f"{as_statystyki_wyniki[
-            'as_minimalny_czas_s'
-        ]:.3f} s"
+        f"{as_statystyki_wyniki['as_minimalny_czas_s']:.3f} s"
     )
 
     print(
         "Najdłuższy czas całego procesu: "
-        f"{as_statystyki_wyniki[
-            'as_maksymalny_czas_s'
-        ]:.3f} s"
+        f"{as_statystyki_wyniki['as_maksymalny_czas_s']:.3f} s"
     )
 
     print(
         "Odchylenie standardowe czasu procesu: "
-        f"{as_statystyki_wyniki[
-            'as_odchylenie_standardowe_s'
-        ]:.3f} s"
+        f"{as_statystyki_wyniki['as_odchylenie_standardowe_s']:.3f} s"
     )
 
     print()
@@ -1300,14 +1219,10 @@ def as_wyswietl_podsumowanie(
     print("-" * 70)
 
     for as_wynik in as_wyniki:
-        as_numer_testu = as_wynik.get(
-            "as_numer_testu"
-        )
+        as_numer_testu = as_wynik.get("as_numer_testu")
 
         print()
-        print(
-            f"POMIAR {as_numer_testu}"
-        )
+        print(f"POMIAR {as_numer_testu}")
 
         print("-" * 40)
 
@@ -1317,25 +1232,19 @@ def as_wyswietl_podsumowanie(
 
         as_wyswietlanie_warunkowe(
             "   Całkowity czas procesu",
-            as_wynik.get(
-                "as_czas_procesu_s"
-            ),
+            as_wynik.get("as_czas_procesu_s"),
             "s",
         )
 
         as_wyswietlanie_warunkowe(
             "   Czas właściwego renderowania",
-            as_wynik.get(
-                "as_wlasciwy_czas_renderowania_s"
-            ),
+            as_wynik.get("as_wlasciwy_czas_renderowania_s"),
             "s",
         )
 
         as_wyswietlanie_warunkowe(
             "   Narzut procesu Blender",
-            as_wynik.get(
-                "as_narzut_procesu_s"
-            ),
+            as_wynik.get("as_narzut_procesu_s"),
             "s",
         )
 
@@ -1344,9 +1253,7 @@ def as_wyswietl_podsumowanie(
         # ------------------------------------------
 
         print()
-        print(
-            "   Telemetria całego procesu:"
-        )
+        print("   Telemetria całego procesu:")
 
         print(
             "      Liczba próbek: "
@@ -1355,49 +1262,37 @@ def as_wyswietl_podsumowanie(
 
         as_wyswietlanie_warunkowe(
             "      Średnia moc",
-            as_wynik.get(
-                "sredni_pobor_mocy_w"
-            ),
+            as_wynik.get("sredni_pobor_mocy_w"),
             "W",
         )
 
         as_wyswietlanie_warunkowe(
             "      Maksymalna moc",
-            as_wynik.get(
-                "maksymalny_pobor_mocy_w"
-            ),
+            as_wynik.get("maksymalny_pobor_mocy_w"),
             "W",
         )
 
         as_wyswietlanie_warunkowe(
             "      Średnia temperatura",
-            as_wynik.get(
-                "srednia_temperatura_c"
-            ),
+            as_wynik.get("srednia_temperatura_c"),
             "°C",
         )
 
         as_wyswietlanie_warunkowe(
             "      Maksymalna temperatura",
-            as_wynik.get(
-                "maksymalna_temperatura_c"
-            ),
+            as_wynik.get("maksymalna_temperatura_c"),
             "°C",
         )
 
         as_wyswietlanie_warunkowe(
             "      Średnie wykorzystanie GPU",
-            as_wynik.get(
-                "srednie_zuzycie_procent"
-            ),
+            as_wynik.get("srednie_zuzycie_procent"),
             "%",
         )
 
         as_wyswietlanie_warunkowe(
             "      Maksymalne użycie VRAM",
-            as_wynik.get(
-                "maksymalne_wykorzystanie_vram_mb"
-            ),
+            as_wynik.get("maksymalne_wykorzystanie_vram_mb"),
             "MB",
         )
 
@@ -1415,17 +1310,13 @@ def as_wyswietl_podsumowanie(
 
         as_wyswietlanie_warunkowe(
             "      Rendery na godzinę",
-            as_wynik.get(
-                "rendery_na_godzine"
-            ),
+            as_wynik.get("rendery_na_godzine"),
             "renderów/h",
         )
 
         as_wyswietlanie_warunkowe(
             "      Rendery na 1 kWh",
-            as_wynik.get(
-                "rendery_na_kwh"
-            ),
+            as_wynik.get("rendery_na_kwh"),
             "renderów/kWh",
         )
 
@@ -1434,79 +1325,58 @@ def as_wyswietl_podsumowanie(
         # ------------------------------------------
 
         print()
-        print(
-            "   Telemetria właściwego renderowania:"
-        )
+        print("   Telemetria właściwego renderowania:")
 
         print(
             "      Liczba próbek: "
-            f"{as_wynik.get(
-                'render_liczba_probek',
-                0
-            )}"
+            f"{as_wynik.get('render_liczba_probek',0)}"
         )
 
         as_wyswietlanie_warunkowe(
             "      Średnia moc",
-            as_wynik.get(
-                "render_sredni_pobor_mocy_w"
-            ),
+            as_wynik.get("render_sredni_pobor_mocy_w"),
             "W",
         )
 
         as_wyswietlanie_warunkowe(
             "      Maksymalna moc",
-            as_wynik.get(
-                "render_maksymalny_pobor_mocy_w"
-            ),
+            as_wynik.get("render_maksymalny_pobor_mocy_w"),
             "W",
         )
 
         as_wyswietlanie_warunkowe(
             "      Średnia temperatura",
-            as_wynik.get(
-                "render_srednia_temperatura_c"
-            ),
+            as_wynik.get("render_srednia_temperatura_c"),
             "°C",
         )
 
         as_wyswietlanie_warunkowe(
             "      Maksymalna temperatura",
-            as_wynik.get(
-                "render_maksymalna_temperatura_c"
-            ),
+            as_wynik.get("render_maksymalna_temperatura_c"),
             "°C",
         )
 
         as_wyswietlanie_warunkowe(
             "      Średnie wykorzystanie GPU",
-            as_wynik.get(
-                "render_srednie_zuzycie_procent"
-            ),
+            as_wynik.get("render_srednie_zuzycie_procent"),
             "%",
         )
 
         as_wyswietlanie_warunkowe(
             "      Maksymalne użycie VRAM",
-            as_wynik.get(
-                "render_maksymalne_wykorzystanie_vram_mb"
-            ),
+            as_wynik.get("render_maksymalne_wykorzystanie_vram_mb"),
             "MB",
         )
 
         as_wyswietlanie_warunkowe(
             "      Energia GPU",
-            as_wynik.get(
-                "render_energia_wh"
-            ),
+            as_wynik.get("render_energia_wh"),
             "Wh",
         )
 
         as_wyswietlanie_warunkowe(
             "      Koszt energii GPU",
-            as_wynik.get(
-                "render_koszt_energii"
-            ),
+            as_wynik.get("render_koszt_energii"),
             "zł",
         )
 

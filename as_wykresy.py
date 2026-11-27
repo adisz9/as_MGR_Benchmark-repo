@@ -1,4 +1,7 @@
 from pathlib import Path
+import matplotlib
+#Nieinteraktywny backend przeznaczony do zapisywania wykresów w plikach.
+matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 
@@ -156,8 +159,10 @@ def as_utworz_wykres_porownania(
     ]
 
     as_wartosci_energii = [
-        as_wynik.get("energia_wh") if as_wynik["energia_wh"] is not None
-        else 0
+        (
+            as_wynik.get("energia_wh") if as_wynik.get("energia_wh") is not None
+            else 0
+        )
         for as_wynik in as_wyniki
     ]
 
@@ -303,7 +308,7 @@ def as_utworz_wykresy_fazy_renderowania(
     if as_wykres_zuzycie:
         print(
             "Utworzono wykres wykorzystania GPU właściwego renderu:\n"
-            f"{as_wykres_zuzycie}"
+            f"{as_zuzycie_path}"
         )
 #---------------------------------------------------------------------------------
 
@@ -311,17 +316,20 @@ def as_utworz_wykresy_fazy_renderowania(
 #Wykresy właściwego renderowania, czas niezależny od momentu uruchomienia procesu Blender
 #---------
 def as_utworz_wykres_liniowy_fazy_renderowania(
-        as_probki,
-        as_nazwa_pola,
-        as_tytul,
-        as_nazwa_osi_y,
-        as_sciezka_wykresu,
-        as_kolor
+    as_probki,
+    as_nazwa_pola,
+    as_tytul,
+    as_nazwa_osi_y,
+    as_sciezka_wykresu,
+    as_kolor,
 ):
+
     as_prawidlowe_probki = [
         as_probka
-        for as_probka in as_probki if(
-            as_probka.get("znacznik_czasu_unix_s") is not None and as_probka.get is not None
+        for as_probka in as_probki
+        if (
+            as_probka.get("znacznik_czasu_unix_s") is not None
+            and as_probka.get(as_nazwa_pola) is not None
         )
     ]
 
@@ -333,10 +341,12 @@ def as_utworz_wykres_liniowy_fazy_renderowania(
         key=lambda as_probka: (as_probka["znacznik_czasu_unix_s"])
     )
 
-    as_pierwszy_znacznik_czasu = as_prawidlowe_probki[0]["znacznik_czasu_unix_s"]
+    as_pierwszy_znacznik_czasu = (
+        as_prawidlowe_probki[0]["znacznik_czasu_unix_s"]
+    )
 
     as_czasy_renderowania = [
-        (as_probka["znacznik_czasu_unix_s"] - as_pierwszy_znacznik_czasu)
+        (as_probka["znacznik_czasu_unix_s"]- as_pierwszy_znacznik_czasu)
         for as_probka in as_prawidlowe_probki
     ]
 
@@ -345,27 +355,33 @@ def as_utworz_wykres_liniowy_fazy_renderowania(
         for as_probka in as_prawidlowe_probki
     ]
 
+    # Utworzenie osobnej figury dla każdego wykresu.
+    plt.figure(
+        figsize=(10, 6)
+    )
+
     plt.plot(
         as_czasy_renderowania,
         as_wartosci,
-        color = as_kolor,
-        linewidth=1.5
+        color=as_kolor,
+        linewidth=1.5,
     )
 
     plt.title(as_tytul)
-    plt.xlabel("Czas od rozpoczęcia właściwego renderu [s]")
-    plt.ylabel(as_nazwa_osi_y)
+    plt.xlabel( "Czas od rozpoczęcia właściwego renderu [s]")
+
+    plt.ylabel( as_nazwa_osi_y)
 
     plt.grid(
         visible=True,
-        alpha=0.3
+        alpha=0.3,
     )
 
     plt.tight_layout()
 
     plt.savefig(
         as_sciezka_wykresu,
-        dpi=150
+        dpi=150,
     )
 
     plt.close()
@@ -384,7 +400,7 @@ def as_utworz_wykresy_porownawcze_fazy_renderowania(
     as_prawidlowe_wyniki = [
         as_wynik
         for as_wynik in as_wyniki if(
-            as_wyniki.get("czas_wlasciwego_renderowania_s") is not None 
+            as_wynik.get("czas_wlasciwego_renderowania_s") is not None 
             and as_wynik.get("energia_renderu_wh") is not None
         )
     ]
@@ -396,17 +412,17 @@ def as_utworz_wykresy_porownawcze_fazy_renderowania(
     as_katalog_sesji = Path(as_katalog_sesji)
 
     as_numery_pomiarow = [
-        as_wynik["numer_pomiaru"]
+        as_wynik["as_numer_testu"]
         for as_wynik in as_prawidlowe_wyniki
     ]
 
     as_wlasciwy_czas_renderu = [
-        as_wynik["czas_wlasciwego_renderowania_s"]
+        as_wynik["as_wlasciwy_czas_renderowania_s"]
         for as_wynik in as_prawidlowe_wyniki
     ]
 
     as_wlasciwa_energia_renderu = [
-        as_wynik["energia_renderu_wh"]
+        as_wynik["render_energia_wh"]
         for as_wynik in as_prawidlowe_wyniki
     ]
 

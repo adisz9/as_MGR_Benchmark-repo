@@ -87,15 +87,15 @@ def as_utworz_wykresy_powtorzen(
     as_katalog_sesji = Path(as_katalog_sesji)
 
     as_katalog_moc = (
-        as_katalog_sesji / f"run_{as_numer_testu:02d}_moc.png"
+        as_katalog_sesji / f"powtorzenie_{as_numer_testu:02d}_moc.png"
     )
 
     as_katalog_temperatura = (
-        as_katalog_sesji / f"run_{as_numer_testu:02d}_temperatura.png"
+        as_katalog_sesji / f"powtorzenie_{as_numer_testu:02d}_temperatura.png"
     )
 
     as_katalog_zuzycie = (
-        as_katalog_sesji / f"run_{as_numer_testu:02d}_wykorzystanie.png"
+        as_katalog_sesji / f"powtorzenie_{as_numer_testu:02d}_wykorzystanie.png"
     )
 
     as_wykres_moc = as_utworz_wykres_liniowy(
@@ -225,7 +225,288 @@ def as_utworz_wykres_porownania(
     plt.close()
 
     print(f"Wykres utworzono:\n{as_wykres_energia_path}")
+#-----------------------------------------------------------------
+
+#-------
+#Tworzenie wykresów fazy renderowania
+#-------
+def as_utworz_wykresy_fazy_renderowania(
+        as_probki,
+        as_numer_testu,
+        as_katalog_sesji
+):
+
+    if not as_probki:
+        print("Nie utworzono próbek właściwego renderu: ")
+        print(f"brak próbek.")
+        return
+
+    as_katalog_sesji = Path(as_katalog_sesji)
+
+    as_moc_path = (
+        as_katalog_sesji / f"powtorzenie_{as_numer_testu:02d}_moc_render.png"
+    )
+
+    as_temperatura_path = (
+        as_katalog_sesji / f"powtorzenie_{as_numer_testu:02d}_temperatura_render.png"
+    )
+
+    as_zuzycie_path = (
+         as_katalog_sesji / f"powtorzenie_{as_numer_testu:02d}_wykorzystanie_render.png"
+    )
+
+    as_wykres_moc = as_utworz_wykres_liniowy_fazy_renderowania(
+        as_probki = as_probki,
+        as_nazwa_pola = "moc_w",
+        as_tytul = (
+            "Moc GPU podczas właściwego renderu - pomiar " f"{as_numer_testu}"
+        ),
+        as_nazwa_osi_y = "Moc GPU [W]",
+        as_sciezka_wykresu = as_moc_path,
+        as_kolor="tab:blue"
+    )
+
+    as_wykres_temperatura = as_utworz_wykres_liniowy_fazy_renderowania(
+        as_probki = as_probki,
+        as_nazwa_pola = "temperatura_c",
+        as_tytul = (
+            f"Temperatura GPU podczas właściwego renderu - pomiar " f"{as_numer_testu}"
+        ),
+        as_nazwa_osi_y = "Temperatura GPU [°C]",
+        as_sciezka_wykresu = as_temperatura_path,
+        as_kolor="tab:red"
+    )
+
+    as_wykres_zuzycie = as_utworz_wykres_liniowy_fazy_renderowania(
+        as_probki = as_probki,
+        as_nazwa_pola = "wykorzystanie_gpu_procent",
+        as_tytul = (
+            "Wykorzystanie GPU podczas właściwego renderu - pomiar " f"{as_numer_testu}"
+        ),
+        as_nazwa_osi_y = "Wykorzystanie GPU [%]",
+        as_sciezka_wykresu = as_zuzycie_path,
+        as_kolor="tab:green"
+    )
+
+    if as_wykres_moc:
+        print(
+            "Utworzono wykres mocy właściwego renderu:\n"
+            f"{as_moc_path}"
+        )
+
+    if as_wykres_temperatura:
+        print(
+            "Utworzono wykres temperatura właściwego renderu:\n"
+            f"{as_temperatura_path}"
+        )
+
+    if as_wykres_zuzycie:
+        print(
+            "Utworzono wykres wykorzystania GPU właściwego renderu:\n"
+            f"{as_wykres_zuzycie}"
+        )
+#---------------------------------------------------------------------------------
+
+#---------
+#Wykresy właściwego renderowania, czas niezależny od momentu uruchomienia procesu Blender
+#---------
+def as_utworz_wykres_liniowy_fazy_renderowania(
+        as_probki,
+        as_nazwa_pola,
+        as_tytul,
+        as_nazwa_osi_y,
+        as_sciezka_wykresu,
+        as_kolor
+):
+    as_prawidlowe_probki = [
+        as_probka
+        for as_probka in as_probki if(
+            as_probka.get("znacznik_czasu_unix_s") is not None and as_probka.get is not None
+        )
+    ]
+
+    if not as_prawidlowe_probki:
+        return False
+
+    as_prawidlowe_probki = sorted(
+        as_prawidlowe_probki,
+        key=lambda as_probka: (as_probka["znacznik_czasu_unix_s"])
+    )
+
+    as_pierwszy_znacznik_czasu = as_prawidlowe_probki[0]["znacznik_czasu_unix_s"]
+
+    as_czasy_renderowania = [
+        (as_probka["znacznik_czasu_unix_s"] - as_pierwszy_znacznik_czasu)
+        for as_probka in as_prawidlowe_probki
+    ]
+
+    as_wartosci = [
+        as_probka[as_nazwa_pola]
+        for as_probka in as_prawidlowe_probki
+    ]
+
+    plt.plot(
+        as_czasy_renderowania,
+        as_wartosci,
+        color = as_kolor,
+        linewidth=1.5
+    )
+
+    plt.title(as_tytul)
+    plt.xlabel("Czas od rozpoczęcia właściwego renderu [s]")
+    plt.ylabel(as_nazwa_osi_y)
+
+    plt.grid(
+        visible=True,
+        alpha=0.3
+    )
+
+    plt.tight_layout()
+
+    plt.savefig(
+        as_sciezka_wykresu,
+        dpi=150
+    )
+
+    plt.close()
+
+    return True
+#------------------------------------------------------------------------------------
+
+#-------
+#Utworzenie wykresów porównawczych czasu i energii właściwego renderowania między powtórzeniami
+#------- 
+def as_utworz_wykresy_porownawcze_fazy_renderowania(
+        as_wyniki,
+        as_katalog_sesji
+):
+    
+    as_prawidlowe_wyniki = [
+        as_wynik
+        for as_wynik in as_wyniki if(
+            as_wyniki.get("czas_wlasciwego_renderowania_s") is not None 
+            and as_wynik.get("energia_renderu_wh") is not None
+        )
+    ]
+
+    if not as_prawidlowe_wyniki:
+        print("Nie utworzono porównania właściwych renderów: brak danych")
+        return
+
+    as_katalog_sesji = Path(as_katalog_sesji)
+
+    as_numery_pomiarow = [
+        as_wynik["numer_pomiaru"]
+        for as_wynik in as_prawidlowe_wyniki
+    ]
+
+    as_wlasciwy_czas_renderu = [
+        as_wynik["czas_wlasciwego_renderowania_s"]
+        for as_wynik in as_prawidlowe_wyniki
+    ]
+
+    as_wlasciwa_energia_renderu = [
+        as_wynik["energia_renderu_wh"]
+        for as_wynik in as_prawidlowe_wyniki
+    ]
+
+    #Porównanie czasu właściwego renderowania
+    as_path_czasu_renderowania = (
+        as_katalog_sesji / "porownanie_czasu_wlasciwego_renderowania.png"
+    )
+
+    plt.figure(
+        figsize=(9, 6)
+    )
+
+    as_slupek = plt.bar(
+        as_numery_pomiarow,
+        as_wlasciwy_czas_renderu,
+        color="tab:blue"
+    )
+
+    plt.title("Czas właściwego renderowania")
+    plt.xlabel("Numer pomiaru")
+    plt.ylabel("Czas właściwego renderowania [s]")
+    plt.xticks(as_numery_pomiarow)
+    plt.grid(
+        axis="y",
+        alpha=0.3
+    )
+
+    for as_slupek, as_wartosc in zip(
+        as_slupek,
+        as_wlasciwy_czas_renderu
+    ):
+        plt.text(
+            as_slupek.get_x() + as_slupek.get_width() / 2,
+            as_slupek.get_height(),
+            f"{as_wartosc:.3f}",
+            ha="center",
+            va="bottom"
+        )
+
+    plt.tight_layout()
+    plt.savefig(
+        as_path_czasu_renderowania,
+        dpi=150
+    )
+
+    plt.close()
+    print(
+        "Utworzono porównanie czasu właściwego renderowania:\n"
+        f"{as_path_czasu_renderowania}"
+    )
+
+    #Porównanie energii właściwego rendeorwania
+    as_path_energii_renderowania = (
+        as_katalog_sesji /"porownanie_energii_wlasciwego_renderowania.png"
+    )
+
+    plt.figure(
+        figsize=(9, 6)
+    )
+
+    as_slupek = plt.bar(
+        as_numery_pomiarow,
+        as_wlasciwa_energia_renderu,
+        color="tab:orange"
+    )
+
+    plt.title("Energia GPU właściwego renderowania")
+    plt.xlabel("Numer pomiaru")
+    plt.ylabel("Enegria GPU [Wh]")
+    plt.xticks(as_numery_pomiarow)
+    plt.grid(
+        axis="y",
+        alpha=0.3
+    )
+
+    for as_slupek, as_wartosc in zip(
+        as_slupek,
+        as_wlasciwa_energia_renderu
+    ):
+        plt.text(
+            as_slupek.get_x() + as_slupek.get_width() / 2,
+            as_slupek.get_height(),
+            f"{as_wartosc:.4f}",
+            ha="center",
+            va="bottom"
+        )
+
+    plt.tight_layout()
+    plt.savefig(
+        as_path_energii_renderowania,
+        dpi=150
+    )
+
+    plt.close()
+    print(
+        "Utworzono porównanie energii właściwego renderowania:\n"
+        f"{as_path_energii_renderowania}"
+    )
 
 
-
+    
+        
 

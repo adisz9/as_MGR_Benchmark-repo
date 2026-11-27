@@ -26,7 +26,9 @@ from as_analiza import(
 #Import funkcji as_utworz_wykresy_porowniania i as_utworz_wykresy_powtorzen z as_wykresy
 from as_wykresy import(
     as_utworz_wykres_porownania,
-    as_utworz_wykresy_powtorzen
+    as_utworz_wykresy_powtorzen,
+    as_utworz_wykresy_fazy_renderowania,
+    as_utworz_wykresy_porownawcze_fazy_renderowania
 )
 
 #--------------------
@@ -606,7 +608,7 @@ def as_seria_renderowania(as_katalog_sesji):
             as_katalog_sesji / (f"test_{as_numer_testu:02d}_render_markers.json")
         )
 
-        ( as_czas_procesu_s, as_probki_gpu, as_znaczniki_renderowania) = as_renderowanie_blender(
+        (as_czas_procesu_s, as_probki_gpu, as_znaczniki_renderowania) = as_renderowanie_blender(
             as_run_name=as_run_name,
             as_znaczniki_sciezka=(as_znaczniki_sciezka),
             as_monitor_gpu=True
@@ -726,29 +728,34 @@ def as_seria_renderowania(as_katalog_sesji):
             "render_koszt_energii": (as_koszt_energii_renderu),
         }
 
-        # Dodanie wyniku do listy całej sesji.
+        #Dodanie wyniku do listy całej sesji.
         as_wyniki.append(as_wynik)
 
-        # Zapis wszystkich próbek procesu Blender.
+        #Zapis wszystkich próbek procesu Blender.
         as_zapisz_probki_gpu(
             as_probki=as_probki_gpu,
             as_run_number=as_numer_testu,
             as_katalog_sesji=as_katalog_sesji,
         )
 
-        # Dotychczasowe wykresy całego procesu.
+        #Dotychczasowe wykresy całego procesu.
         as_utworz_wykresy_powtorzen(
             as_probki=as_probki_gpu,
             as_numer_testu=as_numer_testu,
             as_katalog_sesji=as_katalog_sesji,
         )
 
-        # Dotychczasowe podsumowanie dotyczy statystyk całego procesu Blender.
-        as_podsumowanie_gpu_pojedynczego_renderu(
-            as_wynik
+        #Wykresy faktycznego procesu renderowania
+        as_utworz_wykresy_fazy_renderowania(
+            as_probki=as_probki_wlasciwego_renderowania,
+            as_numer_testu=as_numer_testu,
+            as_katalog_sesji=as_katalog_sesji
         )
 
-        # Dodatkowe informacje o właściwym renderze.
+        #Dotychczasowe podsumowanie dotyczy statystyk całego procesu Blender.
+        as_podsumowanie_gpu_pojedynczego_renderu(as_wynik)
+
+        #Dodatkowe informacje o właściwym renderze.
         print()
         print(
             "Właściwa faza renderowania:"
@@ -1450,6 +1457,11 @@ def main():
         as_sprawdz_zadanie_stop()
 
         as_utworz_wykres_porownania(
+            as_wyniki=as_wyniki,
+            as_katalog_sesji=as_katalog_sesji
+        )
+
+        as_utworz_wykresy_porownawcze_fazy_renderowania(
             as_wyniki=as_wyniki,
             as_katalog_sesji=as_katalog_sesji
         )

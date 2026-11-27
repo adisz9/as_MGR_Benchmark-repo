@@ -1467,12 +1467,12 @@ def main():
         for as_wynik in as_wyniki:
             print(
                 {
-                    "numer": as_wyniki.get("as_numer_testu"),
-                    "czas": as_wyniki.get("as_wlasciwy_czas_renderowania_s"),
-                    "liczba probek": as_wyniki.get(
+                    "numer": as_wynik.get("as_numer_testu"),
+                    "czas": as_wynik.get("as_wlasciwy_czas_renderowania_s"),
+                    "liczba probek": as_wynik.get(
                         "render_liczba_probek"
                     ),
-                    "energia": as_wyniki.get(
+                    "energia": as_wynik.get(
                         "render_energia_wh"
                     )
                 }

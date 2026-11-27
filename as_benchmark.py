@@ -1461,6 +1461,23 @@ def main():
             as_katalog_sesji=as_katalog_sesji
         )
 
+        print()
+        print("WYKRESY WLASCIWEGO RENDEROWANIA ERROR")
+
+        for as_wynik in as_wyniki:
+            print(
+                {
+                    "numer": as_wyniki.get("as_numer_testu"),
+                    "czas": as_wyniki.get("as_wlasciwy_czas_renderowania_s"),
+                    "liczba probek": as_wyniki.get(
+                        "render_liczba_probek"
+                    ),
+                    "energia": as_wyniki.get(
+                        "render_energia_wh"
+                    )
+                }
+            )
+
         as_utworz_wykresy_porownawcze_fazy_renderowania(
             as_wyniki=as_wyniki,
             as_katalog_sesji=as_katalog_sesji

@@ -400,8 +400,8 @@ def as_utworz_wykresy_porownawcze_fazy_renderowania(
     as_prawidlowe_wyniki = [
         as_wynik
         for as_wynik in as_wyniki if(
-            as_wynik.get("czas_wlasciwego_renderowania_s") is not None 
-            and as_wynik.get("energia_renderu_wh") is not None
+            as_wynik.get("as_wlasciwy_czas_renderowania_s") is not None 
+            and as_wynik.get("render_energia_wh") is not None
         )
     ]
 

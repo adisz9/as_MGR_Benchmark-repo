@@ -29,7 +29,7 @@ class as_Aplikacja_Benchmark:
         self.as_root = as_root
 
         self.as_root.title(
-            "Narzedzie do przeprowadzania benchmarków z pomocą Blendera"
+            "Benchmark karty graficznej NVIDIA za pomocą Blendera"
         )
 
         self.as_root.geometry("980x800")

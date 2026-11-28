@@ -16,6 +16,12 @@ import time
 from datetime import datetime
 #Obsługa ścieżek i plików
 from pathlib import Path
+#Informacje o systemie operacyjnym i środowisku
+import platform
+#Umozliwia komunikacje przez siec komputerowa
+import socket
+#Dostep do informacji i funkcji zwiazanych z interpreterem Pythona
+import sys
 #Import klasy asNvidiaGpuMonitor
 from as_monitor_gpu import asNvidiaGpuMonitor
 #Import funkcji as_oblicz_statystyki_gpu i as_oblicz_koszt_renderu
@@ -78,6 +84,12 @@ as_FOLDER_PROJEKTOWY = Path(__file__).resolve().parent
 as_OBSERWATOR_SKRYPT_BLENDER = (
     as_FOLDER_PROJEKTOWY / "as_obserwator_renderowania_blender.py"
 )
+
+#Nazwa aplikacji
+as_NAZWA_APLIKACJI = "Benchmark karty graficznej NVIDIA za pomocą Blendera"
+
+#Wersja aplikacji
+as_WERSJA_APLIKACJI = "0.6.0"
 #---------------------------------------------------------------------
 
 
@@ -202,6 +214,236 @@ def as_czekaj_jesli_stop(as_sekundy):
         )
     as_sprawdz_zadanie_stop()
 #--------------------------------------------------------------------------------
+
+#---------
+#Zebranie informacji o środowisku
+#---------
+def as_zbierz_info_srodowiskowe(
+        as_komenda,
+        as_przerwa_s=10
+):
+    try:
+        as_komenda_wynik = subprocess.run(
+            as_komenda,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=as_przerwa_s
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+    if as_komenda_wynik.returncode != 0:
+        return None
+
+    as_output_tekst = as_komenda_wynik.stdout.strip()
+
+    if not as_output_tekst:
+        return None
+    
+    return as_output_tekst
+#--------------------------------------------------------------------------
+
+#----------
+#Pobranie wersji programu blender
+#----------
+def as_get_wersja_blender():
+    as_output_tekst = as_zbierz_info_srodowiskowe(
+        [str(as_BLENDER_PATH), "--version"]
+    )
+
+    if as_output_tekst is None:
+        return None
+
+    as_pierwsza_linia_tekstu = as_output_tekst.splitlines()[0].strip()
+
+    return as_pierwsza_linia_tekstu
+#--------------------------------------------------------------------
+
+#---------------
+#Zmiana tekstu na liczbę całkowitą lub None
+#---------------
+def as_parse_na_int_warunkowe(as_wartosc):
+
+    if as_wartosc is None:
+        return None
+
+    as_wartosc_strip = str(as_wartosc).strip()
+
+    if as_wartosc_strip in (
+        "",
+        "N/A",
+        "[N/A]",
+        "Not Supported"
+    ):
+        return None
+
+    as_wartosc_strip = as_wartosc_strip.replace(
+        ",",
+        "."
+    )
+
+    try:
+        return int(float(as_wartosc_strip))
+
+    except (TypeError, ValueError):
+        return None
+#--------------------------------------------------------------------
+
+#--------
+#Pobranie informacji o GPU i jej sterowniku
+#--------
+def as_get_nvidia_info_gpu():
+
+    as_komenda = [
+        "nvidia-smi",
+        f"--id={as_GPU_INDEX}",
+        (
+            "--query-gpu="
+            "name,"
+            "driver_version,"
+            "vbios_version,"
+            "memory.total"
+        ),
+        "--format=csv,noheader,nounits"
+    ]
+
+    as_output_tekst = as_zbierz_info_srodowiskowe(as_komenda=as_komenda)
+
+    if as_output_tekst is None:
+        return{
+            "indeks": as_GPU_INDEX,
+            "nazwa": None,
+            "wersja_sterownika": None,
+            "wersja_vbios": None,
+            "cala_pamiec_mb": None
+        }
+
+    as_pierwsza_linia_tekstu = as_output_tekst.splitlines()[0]
+
+    as_wartosci = [
+        as_wartosc.strip()
+        for as_wartosc in as_pierwsza_linia_tekstu.split(",")
+    ]
+
+    if len(as_wartosci) != 4:
+        return{
+            "indeks": as_GPU_INDEX,
+            "nazwa": None,
+            "wersja_sterownika": None,
+            "wersja_vbios": None,
+            "cala_pamiec_mb": None
+        }
+
+    return{
+        "indeks": as_GPU_INDEX,
+        "nazwa": as_wartosci[0],
+        "wersja_sterownika": as_wartosci[1],
+        "wersja_vbios": as_wartosci[2],
+        "cala_pamiec_mb": as_parse_na_int_warunkowe(as_wartosci[3])
+    }
+#----------------------------------------------------------------------
+
+#---------
+#Pobiera podstawowe informacje o systemie uzytkownika
+#---------
+def as_get_info_system():
+    return{
+        "system_operacyjny": platform.system(),
+        "data_wersji_systemu_operacyjnego": platform.release(),
+        "wersja_systemu_operacyjnego": platform.version(),
+        "architektura": platform.machine(),
+        "wersja_python": platform.python_version(),
+        "python_exe": sys.executable
+    }
+#-------------------------------------------------------------------------
+
+#-----------
+#Stworzenie opisu konfiguracji sesji
+#-----------
+def as_utworz_konfiguracje_sesji(
+    as_nazwa_gpu,
+    as_ukonczone_powtorzenia=0,
+    as_status_sesji="w trakcie"
+):
+    as_info_gpu = as_get_nvidia_info_gpu()
+
+    if not as_info_gpu.get("nazwa"):
+        as_info_gpu["nazwa"] = as_nazwa_gpu
+
+    as_konfiguracja = {
+        "utworzenie_sesji": datetime.now().isoformat(timespec="seconds"),
+        "status_sesji": as_status_sesji,
+
+        "aplikacja":{
+            "nazwa": as_NAZWA_APLIKACJI,
+            "wersja": as_WERSJA_APLIKACJI
+        },
+
+        "system": as_get_info_system(),
+        "blender": {
+            "blender_exe": str(as_BLENDER_PATH),
+            "wersja": as_get_wersja_blender(),
+            "scena": str(as_RENDER_PATH),
+            "nazwa_sceny": as_RENDER_PATH.name,
+            "klatka": as_NUMER_KLATKI,
+            "skrypt_obserwator": str(as_OBSERWATOR_SKRYPT_BLENDER)
+        },
+
+        "gpu": as_info_gpu,
+
+        "benchmark": {
+            "liczba_poworzen": as_LICZBA_WYKONYWANYCH_TESTOW,
+            "ukonczone_powtorzenia": as_ukonczone_powtorzenia,
+            "rozgrzewka_enabled": as_ROZGRZEWKA_ENABLED,
+            "interwal_probkowania_s": as_INTERWAL_PROBKI,
+            "przerwa_miedzy_powtorzeniami_s": as_PRZERWA_POMIEDZY_POMIARAMI,
+            "koszt_za_kWh_zl": as_CENA_ZA_KWH
+        }
+    }
+
+    return as_konfiguracja
+#--------------------------------------------------------------------
+
+#----------
+#Zapisuje konfigurację sesji do pliku JSON.
+#----------
+def as_zapisz_konfiguracje_sesji(
+    as_katalog_sesji,
+    as_nazwa_gpu,
+    as_ukonczone_powotrzenia=0,
+    as_status_sesji="w trakcie"
+):
+
+    as_konfiguracja = as_utworz_konfiguracje_sesji(
+        as_nazwa_gpu=as_nazwa_gpu,
+        as_ukonczone_powtorzenia=as_ukonczone_powotrzenia,
+        as_status_sesji=as_status_sesji
+    ) 
+
+    as_sciezka_konfiguracji =(as_katalog_sesji / "sesja_config.json")
+
+    as_sciezka_temp = (as_katalog_sesji / "sesja_config.tmp")
+
+    with as_sciezka_temp.open(
+        mode="w",
+        encoding="utf-8"
+    )as as_plik_konfiguracyjny:
+        json.dump(
+            as_konfiguracja,
+            as_plik_konfiguracyjny,
+            ensure_ascii=False,
+            indent=4
+        )
+    as_sciezka_temp.replace(as_sciezka_konfiguracji)
+
+    print(
+        f"Sesja konfiguracji została zapisana w\n {as_sciezka_konfiguracji}"
+    )
+
+    return as_sciezka_konfiguracji
+#------------------------------------------------------------------------
 
 #----------
 #WALIDACJA KONFIGURACJI (wykrycie błędu zatrzymuje test)
@@ -1441,6 +1683,14 @@ def main():
 
         as_katalog_sesji = (as_utworz_katalog_sesji())
 
+        as_zapisz_konfiguracje_sesji(
+            as_katalog_sesji=as_katalog_sesji,
+            as_nazwa_gpu=as_nazwa_gpu,
+            as_ukonczone_powotrzenia=0,
+            as_status_sesji="w trakcie"
+        )
+
+        print()
         print("Rozpoczynanie sesji benchmarkowej.")
         print(f"Blender: {as_BLENDER_PATH}")
         print(f"Scena: {as_RENDER_PATH}")
@@ -1464,6 +1714,13 @@ def main():
         as_utworz_wykresy_porownawcze_fazy_renderowania(
             as_wyniki=as_wyniki,
             as_katalog_sesji=as_katalog_sesji
+        )
+
+        as_zapisz_konfiguracje_sesji(
+            as_katalog_sesji=as_katalog_sesji,
+            as_nazwa_gpu=as_nazwa_gpu,
+            as_ukonczone_powotrzenia=len(as_wyniki),
+            as_status_sesji="ukonczono"
         )
 
         as_statystyki_wyniki = (as_oblicz_statystyki(as_wyniki))
@@ -1515,8 +1772,23 @@ def main():
         )
 
         if as_katalog_sesji is not None:
+            
             print("Pliki ukończonych pomiarów znajduja się w:")
             print(as_katalog_sesji)
+
+            try:
+                as_zapisz_konfiguracje_sesji(
+                    as_katalog_sesji=as_katalog_sesji,
+                    as_nazwa_gpu=as_nazwa_gpu,
+                    as_ukonczone_powotrzenia=len(as_wyniki),
+                    as_status_sesji="przerwano"
+                )
+
+            except Exception as as_error_konfiguracji:
+                print(
+                    "Nie Udało się zaktualizować konfiguracji przerwanej sesji"
+                )
+                print(as_error_konfiguracji)
 
         return{
             "as_status": "przerwano",
@@ -1535,6 +1807,19 @@ def main():
             as_zakonczono=len(as_wyniki),
             as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
         )
+
+        if as_katalog_sesji is not None:
+            try:
+                as_zapisz_konfiguracje_sesji(
+                    as_katalog_sesji=as_katalog_sesji,
+                    as_nazwa_gpu=as_nazwa_gpu,
+                    as_ukonczone_powotrzenia=len(as_wyniki),
+                    as_status_sesji="błąd"
+                )
+
+            except Exception as as_error_konfiguracji:
+                print("Nie udało sie zaktualizować konfiguracji przerwanej sesji: ")
+                print(as_error_konfiguracji)
 
         return{
             "as_status": "error",

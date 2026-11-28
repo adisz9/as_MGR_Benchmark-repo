@@ -350,8 +350,9 @@ def as_get_nvidia_info_gpu():
 #---------
 def as_get_info_system():
     return{
-        "system_operacyjny": platform.system(),
-        "data_wersji_systemu_operacyjnego": platform.release(),
+        "system_operacyjny": (
+            f"{platform.system()} {platform.release()}"
+        ),
         "wersja_systemu_operacyjnego": platform.version(),
         "architektura": platform.machine(),
         "wersja_python": platform.python_version(),

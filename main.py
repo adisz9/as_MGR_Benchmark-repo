@@ -46,6 +46,9 @@ class as_Aplikacja_Benchmark:
         self.as_benchmark_watek = None
         self.as_benchmark_dziala = False
 
+        self.as_logi_popup = None
+        self.as_logi.popup_text - None
+
         self.as_kontrolki_konfiguracji = []
         self.as_zamykanie_aplikacji = False
 
@@ -691,7 +694,9 @@ class as_Aplikacja_Benchmark:
 
         as_logi_frame = ttk.LabelFrame(
             as_glowny_frame,
-            text="Przebieg benchmarku",
+            text=(
+                "Przebieg benchmarku (kliknij dwukrotnie, aby powiększyć)"
+            ),
             padding=8
         )
 
@@ -699,6 +704,21 @@ class as_Aplikacja_Benchmark:
             fill="both",
             expand=True
         )
+
+        as_logi_obsluga_frame = ttk.Frame(as_logi_frame)
+
+        as_logi_obsluga_frame.pack(fill="x", pady=(0, 6))
+
+        ttk.Label(
+            as_logi_obsluga_frame,
+            text="Dwukrotnie kliknij, aby powiększyć okno."
+        ).pack(side="left")
+
+        ttk.Button(
+            as_logi_obsluga_frame,
+            text="Powiększ logi",
+            command=self.as_otworz_powiekszone_logi
+        ).pack(side="right")
 
         self.as_logi_text = tk.Text(
             as_logi_frame,
@@ -717,6 +737,12 @@ class as_Aplikacja_Benchmark:
         self.as_logi_text.configure(
             yscrollcommand=as_logi_scrollbar.set
         )
+
+        self.as_logi_text.bind(
+            "<Double-Button-1>",
+            self.as_otworz_powiekszone_logi
+        )
+
 
         self.as_logi_text.pack(
             side="left",
@@ -1467,6 +1493,16 @@ class as_Aplikacja_Benchmark:
         self.as_logi_text.configure(
             state="disabled"
         )
+
+        if (
+            self.as_logi_popup_text is not None and
+            self.as_logi_popup is not None and 
+            self.as_logi_popup.winfo_exists()
+        ):
+            self.as_logi_popup_text.configure(state="normal")
+            self.as_logi_popup_text.insert("end", as_text)
+            self.as_logi_popup_text.see("end")
+            self.as_logi_popup_text.configure(state="disabled")
     #-----------------------------
 
     #--------
@@ -1475,17 +1511,24 @@ class as_Aplikacja_Benchmark:
 
     def as_wyczysc_logi(self):
         
-        self.as_logi_text.configure(
-            state="normal"
-        )
+        self.as_logi_text.configure(state="normal")
 
         self.as_logi_text.delete(
             "1.0", "end"
         )
 
-        self.as_logi_text.configure(
-            state="disabled"
-        )
+        self.as_logi_text.configure(state="disabled")
+
+        if (
+            self.as_logi_popup_text is not None and
+            self.as_logi_popup is not None and 
+            self.as_logi_popup.winfo_exists()
+        ):
+            self.as_logi_popup_text.configure(state="normal")
+            self.as_logi_popup_text.delete(
+                "1.0", "end"
+            )
+            self.as_logi_popup_text.configure(state="disabled")
     #-------------------------------------------
 
     #----------
@@ -1508,6 +1551,139 @@ class as_Aplikacja_Benchmark:
             messagebox.showerror(
                 "Nie można otworzyć katalogu", str(as_error)
             )
+    #------------------------------------------------------------------------
+
+    #----------
+    #Otwierzanie logów benchmarka w powiękosznym oknie
+    #----------
+    def as_otworz_powiekszone_logi(self, as_event = None):
+
+        if (
+            self.as_logi_popup is not None and
+            self.as_logi_popup.winfo_exists()
+        ):
+            self.as_logi_popup.deiconify()
+            self.as_logi_popup.lift()
+            self.as_logi_popup.focus_force()
+            return "break"
+        self.as_logi_popup = tk.Toplevel(self.as_root)
+        self.as_logi_popup.title("Przebieg benchmarku - logi")
+        self.as_logi_popup.geometry("1280x768")
+        self.as_logi_popup.minsize(640, 384)
+        self.as_logi_popup.protocol(
+            "WM_DELETE_WINDOW", self.as_zamknij_powiekszone_logi
+        )
+        as_popup_frame = ttk.Frame(
+            self.as_logi_popup,
+            padding=10
+        )
+        as_popup_frame.pack(
+            fill="both",
+            expand=True
+        )
+
+        as_popup_obsluga_frame = ttk.Frame(as_popup_frame)
+        as_popup_obsluga_frame.pack(fill="x", pady=(0, 8))
+
+        ttk.Label(
+            as_popup_obsluga_frame,
+            text="Logi benchmarku",
+            font=("Times New Roman", 12, "bold")
+        ).pack(side="left")
+
+        ttk.Button(
+            as_popup_obsluga_frame,
+            text="Kopiuj wszystko",
+            command=self.as_kopiuj_wszystkie_logi
+        ).pack(side="right", padx=(8, 0))
+
+        ttk.Button(
+            as_popup_obsluga_frame,
+            text="Zamknij",
+            command=self.as_zamknij_powiekszone_logi
+        ).pack(
+            side="right"
+        )
+
+        as_popup_logi_frame = ttk.Frame(as_popup_frame)
+        as_popup_logi_frame.pack(
+            fill="both",
+            expand=True
+        )
+
+        self.as_logi_popup_text = tk.Text(
+            as_popup_logi_frame,
+            wrap="word",
+            font=("Consolas", 11),
+            state="normal"
+        )
+
+        as_popup_scrollbar = ttk.Scrollbar(
+            as_popup_logi_frame,
+            orient="vertical",
+            command=self.as_logi_popup_text.yview
+        )
+
+        self.as_logi_popup_text.configure(yscrollcommand=as_popup_scrollbar.set)
+
+        self.as_logi_popup_text.pack(
+            side="left",
+            fill="both",
+            expand=True
+        )
+
+        as_popup_scrollbar.pack(
+            side="right",
+            fill="y"
+        )
+
+        as_dotychczasowe_logi = self.as_logi_text.get(
+            "1.0", "end-1c"
+        )
+        self.as_logi_popup_text.insert(
+            "1.0",
+            as_dotychczasowe_logi
+        )
+
+        self.as_logi_popup_text.see(
+            "end"
+        )
+
+        self.as_logi_popup_text.configure(state="disabled")
+
+        self.as_logi_popup.focus_force()
+
+        return "break"
+    #-------------------------------------------------------------------
+
+    #---------
+    #Kopiuje pełną zawartość logów do schowka systemowego
+    #---------
+    def as_kopiuj_wszystkie_logi(self):
+
+        as_logi = self.as_logi_text.get(
+            "1.0", "end-1c"
+        )
+
+        self.as_root.clipboard_clear()
+        self.as_root.clipboard_append(as_logi)
+
+        self.as_root.update_idletasks()
+    #---------------------------------------------------
+
+    #---------
+    #Zamkyaknie powiękosznych logów
+    #---------
+    def as_zamknij_powiekszone_logi(self):
+        if (
+            self.as_logi_popup is not None and
+            self.as_logi_popup.winfo_exists()
+        ):
+            self.as_logi_popup.destroy()
+
+        self.as_logi_popup = None
+        self.as_logi_popup_text = None
+    #----------------------------------------
 
 def main():
     

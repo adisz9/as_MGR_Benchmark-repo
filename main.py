@@ -47,7 +47,7 @@ class as_Aplikacja_Benchmark:
         self.as_benchmark_dziala = False
 
         self.as_logi_popup = None
-        self.as_logi.popup_text - None
+        self.as_logi_popup_text - None
 
         self.as_kontrolki_konfiguracji = []
         self.as_zamykanie_aplikacji = False

@@ -365,7 +365,7 @@ def as_utworz_konfiguracje_sesji(
     as_nazwa_gpu,
     as_utworzenie_sesji,
     as_ukonczone_powtorzenia=0,
-    as_status_sesji="w trakcie"
+    as_status_sesji="w_trakcie"
 ):
     as_info_gpu = as_get_nvidia_info_gpu()
 
@@ -412,7 +412,7 @@ def as_utworz_konfiguracje_sesji(
 #---------
 def as_pobierz_czas_utworzenia_sesji(as_sciezka_konfiguracji):
 
-    as_aktualny_czas = datetime.now().isoformat(timespec="secnods")
+    as_aktualny_czas = datetime.now().isoformat(timespec="seconds")
     if not as_sciezka_konfiguracji.is_file():
         return as_aktualny_czas
 
@@ -453,7 +453,7 @@ def as_zapisz_konfiguracje_sesji(
     as_katalog_sesji,
     as_nazwa_gpu,
     as_ukonczone_powtorzenia=0,
-    as_status_sesji="w trakcie"
+    as_status_sesji="w_trakcie"
 ):
     as_sciezka_konfiguracji =(as_katalog_sesji / "sesja_config.json")
 
@@ -1729,7 +1729,7 @@ def main():
             as_katalog_sesji=as_katalog_sesji,
             as_nazwa_gpu=as_nazwa_gpu,
             as_ukonczone_powtorzenia=0,
-            as_status_sesji="w trakcie"
+            as_status_sesji="w_trakcie"
         )
 
         print()

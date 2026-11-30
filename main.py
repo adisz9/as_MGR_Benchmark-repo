@@ -46,6 +46,9 @@ class as_Aplikacja_Benchmark:
         self.as_benchmark_watek = None
         self.as_benchmark_dziala = False
 
+        self.as_kontrolki_konfiguracji = []
+        self.as_zamykanie_aplikacji = False
+
         self.as_zapisane_ustawienia = self.as_wczytaj_ustawienia_aplikacji()
 
         self.as_utworz_zmienne()
@@ -223,6 +226,57 @@ class as_Aplikacja_Benchmark:
             )
         as_temp_path.replace(as_PLIK_USTAWIEN_PATH)
     #-----------------------------------------------------------------------
+
+    #---------
+    #Włącza albo blokuje kontrolki konfiguracji
+    #---------
+    def as_ustaw_stan_kontrolek_konfiguracji(self, as_wlacz_kontrolki):
+        as_stan = (
+            "normal" if as_wlacz_kontrolki
+            else "disabled"
+        )
+
+        for as_kontrolka in (self.as_kontrolki_konfiguracji):
+            try:
+                as_kontrolka.configure(state=as_stan)
+            except tk.TclError as as_error:
+                print("Nie udało się zmienić stanu kontrolki konfiguracji:")
+                print(as_error)
+    #------------------------------------------------------------------------------
+
+    #----------
+    #Metody pomocnicze do zmieniania stanu kontrolek
+    #----------
+    def as_zablokuj_kontrolki_konfiguracji(self):
+        self.as_ustaw_stan_kontrolek_konfiguracji(False)
+
+    def as_odblokuj_kontrolki_konfiguracji(self):
+        self.as_ustaw_stan_kontrolek_konfiguracji(True)
+    #------------------------------------------------------------------
+
+    #-----------
+    #Czeka na zakończenie wątku benchmarku, nie blokując pętli głównej Tkinter
+    #-----------
+    def as_oczekuj_na_zakonczenie_przed_zamknieciem(self):
+
+        if (
+            self.as_benchmark_watek is not None and 
+            self.as_benchmark_watek.is_alive()
+        ):
+            self.as_root.after(
+                100,
+                self.as_oczekuj_na_zakonczenie_przed_zamknieciem
+            )
+            return
+        self.as_benchmark_dziala = False
+        self.as_odblokuj_kontrolki_konfiguracji()
+
+        try:
+            self.as_zapisz_ustawienia_aplikacji()
+        except(ValueError, tk.TclError, OSError):
+            pass
+        self.as_root.destroy()
+    #--------------------------------------------------------
 
     #------------
     #Utworzenie wszyskich elementów okna interfejsu
@@ -485,6 +539,16 @@ class as_Aplikacja_Benchmark:
             pady=(8, 5)
         )
 
+        self.as_kontrolki_konfiguracji.extend([
+            self.as_powtorzenia_spinbox,
+            self.as_klatka_spinbox,
+            self.as_gpu_spinbox,
+            self.as_interwal_entry,
+            self.as_cena_entry,
+            self.as_pauza_entry,
+            self.as_rozgrzewka_checkbox
+        ])
+
         as_obsluga_frame = ttk.Frame(as_glowny_frame)
 
         as_obsluga_frame.pack(
@@ -712,6 +776,11 @@ class as_Aplikacja_Benchmark:
             padx=(10, 0),
             pady=5
         )
+
+        self.as_kontrolki_konfiguracji.extend([
+            as_entry,
+            as_btn
+        ])
     #-----------------------------------------------------------------------------
 
     #------------
@@ -1151,6 +1220,8 @@ class as_Aplikacja_Benchmark:
             )
             return
 
+        self.as_zablokuj_kontrolki_konfiguracji()
+
         self.as_wyczysc_logi()
         self.as_reset_telemetria_live()
 
@@ -1240,6 +1311,11 @@ class as_Aplikacja_Benchmark:
 
             as_benchmark.as_zadanie_stop()
 
+            self.as_oczekuj_na_zakonczenie_przed_zamknieciem()
+            return
+
+        self.as_odblokuj_kontrolki_konfiguracji()
+
         try:
             self.as_sprawdzenie_poprawnosci_danych()
             self.as_zapisz_ustawienia_aplikacji()
@@ -1248,6 +1324,7 @@ class as_Aplikacja_Benchmark:
             pass
 
         self.as_root.destroy()
+    #-----------------------------------------------------------------------
 
     #--------
     #Wykonanie właściwego renderu poza wątkiem GUI.
@@ -1295,8 +1372,15 @@ class as_Aplikacja_Benchmark:
     #Przywrócenie interfejsu po zakończeniu testu
     #--------
     def as_benchmark_wykonany(self, as_wynik):
+
+        if self.as_zamykanie_aplikacji:
+            self.as_benchmark_dziala = False
+            self.as_odblokuj_kontrolki_konfiguracji()
+            return
         
         self.as_benchmark_dziala = False
+
+        self.as_odblokuj_kontrolki_konfiguracji()
 
         self.as_start_btn.configure(state="normal")
 
@@ -1321,14 +1405,6 @@ class as_Aplikacja_Benchmark:
 
             self.as_dodaj_logi(
                 "\nInterfejs zakończył obsługę benchmarku. \n"
-            )
-
-            as_aktualna_nazwa_gpu = (
-                self.as_zmienna_nazwa_gpu_live.get()
-            )
-
-            self.as_zmienna_nazwa_gpu_live.set(
-                as_aktualna_nazwa_gpu
             )
 
         elif as_status == "przerwano":

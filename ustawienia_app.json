@@ -1,0 +1,12 @@
+{
+    "blender_exe": "C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe",
+    "scena": "C:\\as_MGR_projekt\\as_MGR_Benchmark-repo\\as_render\\as_test.blend",
+    "wyniki_path": "C:\\as_MGR_projekt\\as_MGR_Benchmark-repo\\as_wyniki",
+    "klatka": 1,
+    "liczba_powtorzen": 2,
+    "rozgrzewka_enabled": true,
+    "przerwa_miedzy_powtorzeniami_s": 5.0,
+    "indeks": 0,
+    "interwal_probkowania_s": 0.5,
+    "koszt_za_kwh_zl": 1.5
+}

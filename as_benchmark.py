@@ -18,8 +18,6 @@ from datetime import datetime
 from pathlib import Path
 #Informacje o systemie operacyjnym i środowisku
 import platform
-#Umozliwia komunikacje przez siec komputerowa
-import socket
 #Dostep do informacji i funkcji zwiazanych z interpreterem Pythona
 import sys
 #Import klasy asNvidiaGpuMonitor
@@ -365,6 +363,7 @@ def as_get_info_system():
 #-----------
 def as_utworz_konfiguracje_sesji(
     as_nazwa_gpu,
+    as_utworzenie_sesji,
     as_ukonczone_powtorzenia=0,
     as_status_sesji="w trakcie"
 ):
@@ -374,7 +373,8 @@ def as_utworz_konfiguracje_sesji(
         as_info_gpu["nazwa"] = as_nazwa_gpu
 
     as_konfiguracja = {
-        "utworzenie_sesji": datetime.now().isoformat(timespec="seconds"),
+        "utworzenie_sesji": as_utworzenie_sesji,
+        "aktualizacja_sesji": (datetime.now().isoformat(timespec="seconds")),
         "status_sesji": as_status_sesji,
 
         "aplikacja":{
@@ -395,37 +395,78 @@ def as_utworz_konfiguracje_sesji(
         "gpu": as_info_gpu,
 
         "benchmark": {
-            "liczba_poworzen": as_LICZBA_WYKONYWANYCH_TESTOW,
+            "liczba_powtorzen": as_LICZBA_WYKONYWANYCH_TESTOW,
             "ukonczone_powtorzenia": as_ukonczone_powtorzenia,
             "rozgrzewka_enabled": as_ROZGRZEWKA_ENABLED,
-            "interwal_probkowania_s": as_INTERWAL_PROBKI,
             "przerwa_miedzy_powtorzeniami_s": as_PRZERWA_POMIEDZY_POMIARAMI,
-            "koszt_za_kWh_zl": as_CENA_ZA_KWH
+            "interwal_probkowania_s": as_INTERWAL_PROBKI,
+            "koszt_za_kwh_zl": as_CENA_ZA_KWH
         }
     }
 
     return as_konfiguracja
 #--------------------------------------------------------------------
 
+#---------
+#Pobranie właściwego czasu utworzenia sesji
+#---------
+def as_pobierz_czas_utworzenia_sesji(as_sciezka_konfiguracji):
+
+    as_aktualny_czas = datetime.now().isoformat(timespec="secnods")
+    if not as_sciezka_konfiguracji.is_file():
+        return as_aktualny_czas
+
+    try:
+        with as_sciezka_konfiguracji.open(
+            mode="r",
+            encoding="utf-8"
+        )as as_plik:
+            as_stara_konfiguracja = json.load(
+                as_plik
+            )
+    except (OSError, json.JSONDecodeError):
+        return as_aktualny_czas
+    if not isinstance(
+        as_stara_konfiguracja,
+        dict
+    ): 
+        return as_aktualny_czas
+
+    as_czas_utworzenia = (as_stara_konfiguracja.get("utworzenie_sesji"))
+
+    if not isinstance(
+        as_czas_utworzenia,
+        str
+    ):
+        return as_aktualny_czas
+    as_czas_utworzenia = as_czas_utworzenia.strip()
+
+    if not as_czas_utworzenia:
+        return as_aktualny_czas
+    return as_czas_utworzenia
+#-------------------------------------------------------
+#--------------------------------------------
 #----------
 #Zapisuje konfigurację sesji do pliku JSON.
 #----------
 def as_zapisz_konfiguracje_sesji(
     as_katalog_sesji,
     as_nazwa_gpu,
-    as_ukonczone_powotrzenia=0,
+    as_ukonczone_powtorzenia=0,
     as_status_sesji="w trakcie"
 ):
-
-    as_konfiguracja = as_utworz_konfiguracje_sesji(
-        as_nazwa_gpu=as_nazwa_gpu,
-        as_ukonczone_powtorzenia=as_ukonczone_powotrzenia,
-        as_status_sesji=as_status_sesji
-    ) 
-
     as_sciezka_konfiguracji =(as_katalog_sesji / "sesja_config.json")
 
     as_sciezka_temp = (as_katalog_sesji / "sesja_config.tmp")
+
+    as_czas_utworzenia = as_pobierz_czas_utworzenia_sesji(as_sciezka_konfiguracji)
+
+    as_konfiguracja = as_utworz_konfiguracje_sesji(
+        as_nazwa_gpu=as_nazwa_gpu,
+        as_utworzenie_sesji=as_czas_utworzenia,
+        as_ukonczone_powtorzenia=as_ukonczone_powtorzenia,
+        as_status_sesji=as_status_sesji
+    ) 
 
     with as_sciezka_temp.open(
         mode="w",
@@ -1687,7 +1728,7 @@ def main():
         as_zapisz_konfiguracje_sesji(
             as_katalog_sesji=as_katalog_sesji,
             as_nazwa_gpu=as_nazwa_gpu,
-            as_ukonczone_powotrzenia=0,
+            as_ukonczone_powtorzenia=0,
             as_status_sesji="w trakcie"
         )
 
@@ -1720,7 +1761,7 @@ def main():
         as_zapisz_konfiguracje_sesji(
             as_katalog_sesji=as_katalog_sesji,
             as_nazwa_gpu=as_nazwa_gpu,
-            as_ukonczone_powotrzenia=len(as_wyniki),
+            as_ukonczone_powtorzenia=len(as_wyniki),
             as_status_sesji="ukonczono"
         )
 
@@ -1781,7 +1822,7 @@ def main():
                 as_zapisz_konfiguracje_sesji(
                     as_katalog_sesji=as_katalog_sesji,
                     as_nazwa_gpu=as_nazwa_gpu,
-                    as_ukonczone_powotrzenia=len(as_wyniki),
+                    as_ukonczone_powtorzenia=len(as_wyniki),
                     as_status_sesji="przerwano"
                 )
 
@@ -1814,8 +1855,8 @@ def main():
                 as_zapisz_konfiguracje_sesji(
                     as_katalog_sesji=as_katalog_sesji,
                     as_nazwa_gpu=as_nazwa_gpu,
-                    as_ukonczone_powotrzenia=len(as_wyniki),
-                    as_status_sesji="błąd"
+                    as_ukonczone_powtorzenia=len(as_wyniki),
+                    as_status_sesji="blad"
                 )
 
             except Exception as as_error_konfiguracji:

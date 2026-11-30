@@ -5,8 +5,14 @@ import threading
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
+import json
 
 import as_benchmark
+
+#Ścieżka folderu projektowego
+as_FOLDER_PROJEKTOWY = Path(__file__).resolve().parent
+
+as_PLIK_USTAWIEN_PATH =(as_FOLDER_PROJEKTOWY / "ustawienia_app.json")
 
 #Przekazuje komunikaty print() z benchmarku do kolejki obsługiwanej przez interfejs graficzny.
 class as_Przekazanie_Komunikatow_Z_Benchmarku:
@@ -40,6 +46,8 @@ class as_Aplikacja_Benchmark:
         self.as_benchmark_watek = None
         self.as_benchmark_dziala = False
 
+        self.as_zapisane_ustawienia = self.as_wczytaj_ustawienia_aplikacji()
+
         self.as_utworz_zmienne()
         self.as_utworz_interfejs()
         self.as_kolejka_wyjsciowa_procesu()
@@ -54,45 +62,79 @@ class as_Aplikacja_Benchmark:
     #Przypisuje zmienne do benchmarku dodane przez okno formularza
     #--------------------
     def as_utworz_zmienne(self):
-        
+
+        #Najpierw wykorzystuje ustawienia z as_plik_ustawien.json
+        #Następnie są odczytywane wartości domyślne z as_benchmark.py
+
+        as_ustawienia = self.as_zapisane_ustawienia
+
         self.as_zmienna_blender_path = tk.StringVar(
-            value=str(as_benchmark.as_BLENDER_PATH)
+            value=as_ustawienia.get(
+                "blender_exe", str(as_benchmark.as_BLENDER_PATH)
+            )
         )
 
         self.as_zmienna_render_path = tk.StringVar(
-            value=str(as_benchmark.as_RENDER_PATH)
+            value=as_ustawienia.get(
+                "scena",
+                str(as_benchmark.as_RENDER_PATH)
+            )
         )
 
         self.as_zmienna_wyniki_path = tk.StringVar(
-            value=str(as_benchmark.as_WYNIKI_PATH_DIR)
+            value=as_ustawienia.get(
+                "wyniki_path",
+                str(as_benchmark.as_WYNIKI_PATH_DIR)
+            )
         )
 
         self.as_zmienna_numer_klatki = tk.IntVar(
-            value=as_benchmark.as_NUMER_KLATKI
+            value=as_ustawienia.get(
+                "klatka",
+                as_benchmark.as_NUMER_KLATKI
+            )
         )
 
         self.as_zmienna_liczba_testow = tk.IntVar(
-            value=as_benchmark.as_LICZBA_WYKONYWANYCH_TESTOW
+            value=as_ustawienia.get(
+                "liczba_powtorzen",
+                as_benchmark.as_LICZBA_WYKONYWANYCH_TESTOW
+            )
         )
 
         self.as_zmienna_rozgrzewka = tk.BooleanVar(
-            value=as_benchmark.as_ROZGRZEWKA_ENABLED
+            value=as_ustawienia.get(
+                "rozgrzewka_enabled",
+                as_benchmark.as_ROZGRZEWKA_ENABLED
+            )
         )
 
         self.as_zmienna_przerwa = tk.DoubleVar(
-            value=as_benchmark.as_PRZERWA_POMIEDZY_POMIARAMI
+            value=as_ustawienia.get(
+                "przerwa_miedzy_powtorzeniami_s",
+                as_benchmark.as_PRZERWA_POMIEDZY_POMIARAMI
+            )
         )
 
         self.as_zmienna_gpu_index = tk.IntVar(
-            value=as_benchmark.as_GPU_INDEX
+            value=as_ustawienia.get(
+                "indeks",
+                as_benchmark.as_GPU_INDEX
+            )
         )
 
         self.as_zmienna_interwal_probki = tk.DoubleVar(
-            value=as_benchmark.as_INTERWAL_PROBKI
+            value=as_ustawienia.get(
+                "interwal_probkowania_s",
+                as_benchmark.as_INTERWAL_PROBKI
+            )
         )
 
         self.as_zmienna_cena_za_kwh = tk.DoubleVar(
-            value=as_benchmark.as_CENA_ZA_KWH
+            value=as_ustawienia.get(
+                "koszt_za_kwh_zl",
+                as_benchmark.as_CENA_ZA_KWH
+            )
         )
 
         self.as_zmienna_status = tk.StringVar(
@@ -125,6 +167,62 @@ class as_Aplikacja_Benchmark:
 
         self.as_aktualna_liczba_probki = 0
     #--------------------------------------------------------------------
+
+    #----------
+    #Wczytuje ostatnio używane ustawienia aplikacji 
+    #----------
+    def as_wczytaj_ustawienia_aplikacji(self):
+        if not as_PLIK_USTAWIEN_PATH.is_file():
+            return {}
+
+        try:
+            with as_PLIK_USTAWIEN_PATH.open(
+                mode="r",
+                encoding="utf-8"
+            )as as_plik_ustawien:
+                as_ustawienia = json.load(as_plik_ustawien)
+
+        except (OSError, json.JSONDecodeError) as as_blad:
+            print("Nie udało się odczytać zapisanych ustawień aplikacji.")
+            print(as_blad)
+            return {}
+
+        if not isinstance(as_ustawienia, dict):
+            return {}
+
+        return as_ustawienia
+    #-------------------------------------------------------------------------
+    #--------
+    #Zapisuje aktualne ustawienia GUI do JSON
+    #--------
+    def as_zapisz_ustawienia_aplikacji(self):
+        as_ustawienia = {
+            "blender_exe": self.as_zmienna_blender_path.get().strip(),
+            "scena": self.as_zmienna_render_path.get().strip(),
+            "wyniki_path": self.as_zmienna_wyniki_path.get().strip(),
+            "klatka": int(self.as_zmienna_numer_klatki.get()),
+            "liczba_powtorzen": int(self.as_zmienna_liczba_testow.get()),
+            "rozgrzewka_enabled": bool(self.as_zmienna_rozgrzewka.get()),
+            "przerwa_miedzy_powtorzeniami_s": float(self.as_zmienna_przerwa.get()),
+            "indeks": int(self.as_zmienna_gpu_index.get()),
+            "interwal_probkowania_s": float(self.as_zmienna_interwal_probki.get()),
+            "koszt_za_kwh_zl": float(self.as_zmienna_cena_za_kwh.get())
+        }
+
+        as_temp_path = as_PLIK_USTAWIEN_PATH.with_suffix(".tmp")
+
+        with as_temp_path.open(
+            mode="w",
+            encoding="utf-8"
+        )as as_ustawienia_plik:
+            json.dump(
+                as_ustawienia,
+                as_ustawienia_plik,
+                ensure_ascii=False,
+                indent=4
+            )
+        as_temp_path.replace(as_PLIK_USTAWIEN_PATH)
+    #-----------------------------------------------------------------------
 
     #------------
     #Utworzenie wszyskich elementów okna interfejsu
@@ -1046,7 +1144,8 @@ class as_Aplikacja_Benchmark:
         try:
             self.as_sprawdzenie_poprawnosci_danych()
             self.as_przekazanie_do_benchmarku()
-        except (ValueError, tk.TclError) as as_error:
+            self.as_zapisz_ustawienia_aplikacji()
+        except (ValueError, tk.TclError, OSError) as as_error:
             messagebox.showerror(
                 "Nieprawidłowa konfiguracja", str(as_error)
             )
@@ -1140,6 +1239,13 @@ class as_Aplikacja_Benchmark:
                 return
 
             as_benchmark.as_zadanie_stop()
+
+        try:
+            self.as_sprawdzenie_poprawnosci_danych()
+            self.as_zapisz_ustawienia_aplikacji()
+
+        except(ValueError, tk.TclError, OSError):
+            pass
 
         self.as_root.destroy()
 

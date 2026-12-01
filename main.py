@@ -55,6 +55,10 @@ class as_Aplikacja_Benchmark:
         self.as_zapisane_ustawienia = self.as_wczytaj_ustawienia_aplikacji()
 
         self.as_utworz_zmienne()
+
+        #W przypadku braku pliku ustawień, tworzy go z wartościami domyślnymi
+        self.self.as_utworz_plik_ustawien_jesli_brak()
+
         self.as_utworz_interfejs()
         self.as_kolejka_wyjsciowa_procesu()
 
@@ -173,6 +177,27 @@ class as_Aplikacja_Benchmark:
 
         self.as_aktualna_liczba_probki = 0
     #--------------------------------------------------------------------
+
+    #--------------
+    #
+    #--------------
+    def as_utworz_plik_ustawien_jesli_brak(self):
+        if as_PLIK_USTAWIEN_PATH.is_file():
+            return
+
+        try:
+            #Zabezpieczenie w przypadku braku katalogu nadrzędnego
+            as_PLIK_USTAWIEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+            
+            self.as_zapisz_ustawienia_aplikacji()
+
+            print("Utworzono plik ustawień aplikacji:\n"f"{as_PLIK_USTAWIEN_PATH}")
+
+        except (OSError, tk.TclError, ValueError) as as_blad:
+            print("Nie udało się utworzyć pliku ustawień aplikacji.")
+            print(as_blad)
+    #--------------------------------------------------------------------------
+
 
     #----------
     #Wczytuje ostatnio używane ustawienia aplikacji 

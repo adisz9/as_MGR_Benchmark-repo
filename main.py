@@ -55,6 +55,10 @@ class as_Aplikacja_Benchmark:
         self.as_zapisane_ustawienia = self.as_wczytaj_ustawienia_aplikacji()
 
         self.as_utworz_zmienne()
+
+        #W przypadku braku pliku ustawień, tworzy go z wartościami domyślnymi
+        self.as_utworz_plik_ustawien_jesli_brak()
+
         self.as_utworz_interfejs()
         self.as_kolejka_wyjsciowa_procesu()
 
@@ -76,69 +80,69 @@ class as_Aplikacja_Benchmark:
 
         self.as_zmienna_blender_path = tk.StringVar(
             value=as_ustawienia.get(
-                "blender_exe", str(as_benchmark.as_BLENDER_PATH)
+                "as_blender_exe", str(as_benchmark.as_BLENDER_PATH)
             )
         )
 
         self.as_zmienna_render_path = tk.StringVar(
             value=as_ustawienia.get(
-                "scena",
+                "as_scena",
                 str(as_benchmark.as_RENDER_PATH)
             )
         )
 
         self.as_zmienna_wyniki_path = tk.StringVar(
             value=as_ustawienia.get(
-                "wyniki_path",
+                "as_wyniki_path",
                 str(as_benchmark.as_WYNIKI_PATH_DIR)
             )
         )
 
         self.as_zmienna_numer_klatki = tk.IntVar(
             value=as_ustawienia.get(
-                "klatka",
+                "as_klatka",
                 as_benchmark.as_NUMER_KLATKI
             )
         )
 
         self.as_zmienna_liczba_testow = tk.IntVar(
             value=as_ustawienia.get(
-                "liczba_powtorzen",
+                "as_liczba_powtorzen",
                 as_benchmark.as_LICZBA_WYKONYWANYCH_TESTOW
             )
         )
 
         self.as_zmienna_rozgrzewka = tk.BooleanVar(
             value=as_ustawienia.get(
-                "rozgrzewka_enabled",
+                "as_rozgrzewka_enabled",
                 as_benchmark.as_ROZGRZEWKA_ENABLED
             )
         )
 
         self.as_zmienna_przerwa = tk.DoubleVar(
             value=as_ustawienia.get(
-                "przerwa_miedzy_powtorzeniami_s",
+                "as_przerwa_miedzy_powtorzeniami_s",
                 as_benchmark.as_PRZERWA_POMIEDZY_POMIARAMI
             )
         )
 
         self.as_zmienna_gpu_index = tk.IntVar(
             value=as_ustawienia.get(
-                "indeks",
+                "as_indeks",
                 as_benchmark.as_GPU_INDEX
             )
         )
 
         self.as_zmienna_interwal_probki = tk.DoubleVar(
             value=as_ustawienia.get(
-                "interwal_probkowania_s",
+                "as_interwal_probkowania_s",
                 as_benchmark.as_INTERWAL_PROBKI
             )
         )
 
         self.as_zmienna_cena_za_kwh = tk.DoubleVar(
             value=as_ustawienia.get(
-                "koszt_za_kwh_zl",
+                "as_koszt_za_kwh_zl",
                 as_benchmark.as_CENA_ZA_KWH
             )
         )
@@ -174,6 +178,27 @@ class as_Aplikacja_Benchmark:
         self.as_aktualna_liczba_probki = 0
     #--------------------------------------------------------------------
 
+    #--------------
+    #
+    #--------------
+    def as_utworz_plik_ustawien_jesli_brak(self):
+        if as_PLIK_USTAWIEN_PATH.is_file():
+            return
+
+        try:
+            #Zabezpieczenie w przypadku braku katalogu nadrzędnego
+            as_PLIK_USTAWIEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+            
+            self.as_zapisz_ustawienia_aplikacji()
+
+            print("Utworzono plik ustawień aplikacji:\n"f"{as_PLIK_USTAWIEN_PATH}")
+
+        except (OSError, tk.TclError, ValueError) as as_blad:
+            print("Nie udało się utworzyć pliku ustawień aplikacji.")
+            print(as_blad)
+    #--------------------------------------------------------------------------
+
+
     #----------
     #Wczytuje ostatnio używane ustawienia aplikacji 
     #----------
@@ -203,16 +228,16 @@ class as_Aplikacja_Benchmark:
     #--------
     def as_zapisz_ustawienia_aplikacji(self):
         as_ustawienia = {
-            "blender_exe": self.as_zmienna_blender_path.get().strip(),
-            "scena": self.as_zmienna_render_path.get().strip(),
-            "wyniki_path": self.as_zmienna_wyniki_path.get().strip(),
-            "klatka": int(self.as_zmienna_numer_klatki.get()),
-            "liczba_powtorzen": int(self.as_zmienna_liczba_testow.get()),
-            "rozgrzewka_enabled": bool(self.as_zmienna_rozgrzewka.get()),
-            "przerwa_miedzy_powtorzeniami_s": float(self.as_zmienna_przerwa.get()),
-            "indeks": int(self.as_zmienna_gpu_index.get()),
-            "interwal_probkowania_s": float(self.as_zmienna_interwal_probki.get()),
-            "koszt_za_kwh_zl": float(self.as_zmienna_cena_za_kwh.get())
+            "as_blender_exe": self.as_zmienna_blender_path.get().strip(),
+            "as_scena": self.as_zmienna_render_path.get().strip(),
+            "as_wyniki_path": self.as_zmienna_wyniki_path.get().strip(),
+            "as_klatka": int(self.as_zmienna_numer_klatki.get()),
+            "as_liczba_powtorzen": int(self.as_zmienna_liczba_testow.get()),
+            "as_rozgrzewka_enabled": bool(self.as_zmienna_rozgrzewka.get()),
+            "as_przerwa_miedzy_powtorzeniami_s": float(self.as_zmienna_przerwa.get()),
+            "as_indeks": int(self.as_zmienna_gpu_index.get()),
+            "as_interwal_probkowania_s": float(self.as_zmienna_interwal_probki.get()),
+            "as_koszt_za_kwh_zl": float(self.as_zmienna_cena_za_kwh.get())
         }
 
         as_temp_path = as_PLIK_USTAWIEN_PATH.with_suffix(".tmp")
@@ -276,8 +301,9 @@ class as_Aplikacja_Benchmark:
 
         try:
             self.as_zapisz_ustawienia_aplikacji()
-        except(ValueError, tk.TclError, OSError):
-            pass
+        except(ValueError, tk.TclError, OSError) as as_error:
+            print("Nie udało się zapisać ustawień aplikacji przy zamykaniu.")
+            print(as_error)
         self.as_root.destroy()
     #--------------------------------------------------------
 
@@ -979,11 +1005,11 @@ class as_Aplikacja_Benchmark:
         
         self.as_aktualna_liczba_probki += 1
 
-        as_nazwa_gpu = as_probka.get("nazwa_gpu")
-        as_moc_w = as_probka.get("moc_w")
-        as_temperatura_c = as_probka.get("temperatura_c")
-        as_uzycie_gpu_proc = as_probka.get("wykorzystanie_gpu_procent")
-        as_pamiec_gpu_mb = as_probka.get("wykorzystanie_pamieci_mb")
+        as_nazwa_gpu = as_probka.get("as_nazwa_gpu")
+        as_moc_w = as_probka.get("as_moc_w")
+        as_temperatura_c = as_probka.get("as_temperatura_c")
+        as_uzycie_gpu_proc = as_probka.get("as_wykorzystanie_gpu_procent")
+        as_pamiec_gpu_mb = as_probka.get("as_wykorzystanie_pamieci_mb")
 
         if as_nazwa_gpu:
             self.as_zmienna_nazwa_gpu_live.set(
@@ -993,7 +1019,7 @@ class as_Aplikacja_Benchmark:
         self.as_zmienna_moc_live.set(
             self.as_formatuj_wartosc_live(
                 as_moc_w,
-                "w",
+                "W",
                 as_miejsca_dziesietne=1
             )
         )
@@ -1334,6 +1360,8 @@ class as_Aplikacja_Benchmark:
 
             if not as_czy_przerwac:
                 return
+            
+            self.as_zamykanie_aplikacji = True
 
             as_benchmark.as_zadanie_stop()
 
@@ -1343,7 +1371,6 @@ class as_Aplikacja_Benchmark:
         self.as_odblokuj_kontrolki_konfiguracji()
 
         try:
-            self.as_sprawdzenie_poprawnosci_danych()
             self.as_zapisz_ustawienia_aplikacji()
 
         except(ValueError, tk.TclError, OSError):
@@ -1361,7 +1388,7 @@ class as_Aplikacja_Benchmark:
         as_og_stderr = sys.stderr
 
         as_wynik = {
-            "as_status": "as_error",
+            "as_status": "error",
             "as_wykonane_testy": 0
         }
 
@@ -1373,7 +1400,7 @@ class as_Aplikacja_Benchmark:
             sys.stdout = as_writer_kolejki
             sys.stderr = as_writer_kolejki
 
-            as_wynik = as_benchmark.main()
+            as_wynik = as_benchmark.as_main()
 
         except Exception as as_error:
             self.as_output_queue.put(
@@ -1427,10 +1454,6 @@ class as_Aplikacja_Benchmark:
 
             self.as_zmienna_status.set(
                 "Benchmark zakończony prawidłowo."
-            )
-
-            self.as_dodaj_logi(
-                "\nInterfejs zakończył obsługę benchmarku. \n"
             )
 
         elif as_status == "przerwano":
@@ -1685,7 +1708,7 @@ class as_Aplikacja_Benchmark:
         self.as_logi_popup_text = None
     #----------------------------------------
 
-def main():
+def as_main():
     
     as_root = tk.Tk()
 
@@ -1694,4 +1717,4 @@ def main():
     as_root.mainloop()
 
 if __name__ == "__main__":
-    main()
+    as_main()

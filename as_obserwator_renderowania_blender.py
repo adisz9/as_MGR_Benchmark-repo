@@ -12,7 +12,7 @@ as_ZMIENNA_SRODOWISKOWA_BENCHMARK = (
 #----
 #Pobiera ścieżkę pliku znacnzików ze zmiennej środowiskowej
 #----
-def as_get_path_markers():
+def as_pobierz_sciezke_znacznikow():
     
     as_sciezka_markerow_text = os.environ.get(
         as_ZMIENNA_SRODOWISKOWA_BENCHMARK
@@ -32,7 +32,7 @@ def as_get_path_markers():
 #-----
 def as_odczytaj_znaczniki():
 
-    as_sciezka_znacznik = as_get_path_markers()
+    as_sciezka_znacznik = as_pobierz_sciezke_znacznikow()
 
     if as_sciezka_znacznik is None:
         return {}
@@ -56,7 +56,7 @@ def as_odczytaj_znaczniki():
 #------
 def as_zapisz_znaczniki(as_znaczniki):
 
-    as_sciezka_znacznik = as_get_path_markers()
+    as_sciezka_znacznik = as_pobierz_sciezke_znacznikow()
 
     if as_sciezka_znacznik is None:
         return
@@ -91,16 +91,16 @@ def as_handler_rozpoczecie_renderowania(as_scena):
 
     as_znaczniki = as_odczytaj_znaczniki()
 
-    as_znaczniki["render_start_unix_s"] = time.time()
-    as_znaczniki["render_ukonczone_unix_s"] = None
-    as_znaczniki["render_anulowane_unix_s"] = None
-    as_znaczniki["status"] = "w trakcie"
+    as_znaczniki["as_render_start_unix_s"] = time.time()
+    as_znaczniki["as_render_ukonczone_unix_s"] = None
+    as_znaczniki["as_render_anulowane_unix_s"] = None
+    as_znaczniki["as_status"] = "w trakcie"
 
-    as_znaczniki["ramka"] = int(
+    as_znaczniki["as_klatka"] = int(
         as_scena.frame_current
     )
 
-    as_znaczniki["render_engine"] = str(
+    as_znaczniki["as_render_engine"] = str(
         as_scena.render.engine
     )
 
@@ -118,8 +118,8 @@ def as_handler_ukonczony_render(as_scena):
 
     as_znaczniki = as_odczytaj_znaczniki()
 
-    as_znaczniki["render_ukonczone_unix_s"] = time.time()
-    as_znaczniki["status"] = "ukonczony"
+    as_znaczniki["as_render_ukonczone_unix_s"] = time.time()
+    as_znaczniki["as_status"] = "ukonczony"
 
     as_zapisz_znaczniki(as_znaczniki)
 
@@ -135,8 +135,8 @@ def as_handler_anulowany_render(as_scena):
 
     as_znaczniki = as_odczytaj_znaczniki()
 
-    as_znaczniki["render_anulowane_unix_s"] = time.time()
-    as_znaczniki["status"] = "anulowany"
+    as_znaczniki["as_render_anulowane_unix_s"] = time.time()
+    as_znaczniki["as_status"] = "anulowany"
 
     as_zapisz_znaczniki(as_znaczniki)
 
@@ -182,11 +182,11 @@ bpy.app.handlers.render_cancel.append(
 )
 
 as_aktualne_znaczniki = {
-    "obserwator_zaladowany_unix_s": time.time(),
-    "render_start_unix_s": None,
-    "render_ukonczone_unix_s": None,
-    "render_anulowane_unix_s": None,
-    "status": "obserwator_zaladowany",
+    "as_obserwator_zaladowany_unix_s": time.time(),
+    "as_render_start_unix_s": None,
+    "as_render_ukonczone_unix_s": None,
+    "as_render_anulowane_unix_s": None,
+    "as_status": "obserwator_zaladowany",
 }
 
 as_zapisz_znaczniki(as_aktualne_znaczniki)

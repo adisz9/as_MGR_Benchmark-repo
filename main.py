@@ -57,7 +57,7 @@ class as_Aplikacja_Benchmark:
         self.as_utworz_zmienne()
 
         #W przypadku braku pliku ustawień, tworzy go z wartościami domyślnymi
-        self.self.as_utworz_plik_ustawien_jesli_brak()
+        self.as_utworz_plik_ustawien_jesli_brak()
 
         self.as_utworz_interfejs()
         self.as_kolejka_wyjsciowa_procesu()

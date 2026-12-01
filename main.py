@@ -301,8 +301,9 @@ class as_Aplikacja_Benchmark:
 
         try:
             self.as_zapisz_ustawienia_aplikacji()
-        except(ValueError, tk.TclError, OSError):
-            pass
+        except(ValueError, tk.TclError, OSError) as as_error:
+            print("Nie udało się zapisać ustawień aplikacji przy zamykaniu.")
+            print(as_error)
         self.as_root.destroy()
     #--------------------------------------------------------
 
@@ -1370,7 +1371,6 @@ class as_Aplikacja_Benchmark:
         self.as_odblokuj_kontrolki_konfiguracji()
 
         try:
-            self.as_sprawdzenie_poprawnosci_danych()
             self.as_zapisz_ustawienia_aplikacji()
 
         except(ValueError, tk.TclError, OSError):

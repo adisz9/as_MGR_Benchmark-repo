@@ -13,12 +13,12 @@ def as_get_dane_wykresu(as_probki, as_nazwa_pola):
     as_prawidlowe_probki = [
         as_probka 
         for as_probka in as_probki 
-        if as_probka.get("czas_s") is not None 
+        if as_probka.get("as_czas_s") is not None 
         and as_probka.get(as_nazwa_pola) is not None
     ]
 
     as_czasy = [
-        as_probka["czas_s"]
+        as_probka["as_czas_s"]
         for as_probka in as_prawidlowe_probki
     ]
 
@@ -103,7 +103,7 @@ def as_utworz_wykresy_powtorzen(
 
     as_wykres_moc = as_utworz_wykres_liniowy(
         as_probki=as_probki,
-        as_nazwa_pola="moc_w",
+        as_nazwa_pola="as_moc_w",
         as_tytul=f"Moc GPU podczas pomiaru nr. {as_numer_testu}",
         as_nazwa_osi_y="Moc GPU [W]",
         as_sciezka_wykresu=as_katalog_moc,
@@ -112,7 +112,7 @@ def as_utworz_wykresy_powtorzen(
 
     as_wykres_temperatura = as_utworz_wykres_liniowy(
         as_probki=as_probki,
-        as_nazwa_pola="temperatura_c",
+        as_nazwa_pola="as_temperatura_c",
         as_tytul=f"Temperatura GPU podczas pomiaru nr. {as_numer_testu}",
         as_nazwa_osi_y="Temperatura GPU [°C]",
         as_sciezka_wykresu=as_katalog_temperatura,
@@ -121,7 +121,7 @@ def as_utworz_wykresy_powtorzen(
 
     as_wykres_zuzycie = as_utworz_wykres_liniowy(
         as_probki=as_probki,
-        as_nazwa_pola="wykorzystanie_gpu_procent",
+        as_nazwa_pola="as_wykorzystanie_gpu_procent",
         as_tytul=f"Wykorzystanie GPU podczas pomiaru nr. {as_numer_testu}",
         as_nazwa_osi_y="Wykorzystanie GPU [%]",
         as_sciezka_wykresu=as_katalog_zuzycie,
@@ -160,7 +160,7 @@ def as_utworz_wykres_porownania(
 
     as_wartosci_energii = [
         (
-            as_wynik.get("energia_wh") if as_wynik.get("energia_wh") is not None
+            as_wynik.get("as_energia_wh") if as_wynik.get("as_energia_wh") is not None
             else 0
         )
         for as_wynik in as_wyniki
@@ -201,7 +201,7 @@ def as_utworz_wykres_porownania(
 
     
     as_wykres_energia_path = (
-        as_katalog_sesji / "porownanie_energi_renderow.png"
+        as_katalog_sesji / "porownanie_energii_calego_procesu.png"
     )
 
     plt.figure(figsize=(9, 6))
@@ -242,8 +242,7 @@ def as_utworz_wykresy_fazy_renderowania(
 ):
 
     if not as_probki:
-        print("Nie utworzono próbek właściwego renderu: ")
-        print(f"brak próbek.")
+        print("Nie utworzono próbek właściwego renderu: brak próbek.")
         return
 
     as_katalog_sesji = Path(as_katalog_sesji)
@@ -262,7 +261,7 @@ def as_utworz_wykresy_fazy_renderowania(
 
     as_wykres_moc = as_utworz_wykres_liniowy_fazy_renderowania(
         as_probki = as_probki,
-        as_nazwa_pola = "moc_w",
+        as_nazwa_pola = "as_moc_w",
         as_tytul = (
             "Moc GPU podczas właściwego renderu - pomiar " f"{as_numer_testu}"
         ),
@@ -273,7 +272,7 @@ def as_utworz_wykresy_fazy_renderowania(
 
     as_wykres_temperatura = as_utworz_wykres_liniowy_fazy_renderowania(
         as_probki = as_probki,
-        as_nazwa_pola = "temperatura_c",
+        as_nazwa_pola = "as_temperatura_c",
         as_tytul = (
             f"Temperatura GPU podczas właściwego renderu - pomiar " f"{as_numer_testu}"
         ),
@@ -284,7 +283,7 @@ def as_utworz_wykresy_fazy_renderowania(
 
     as_wykres_zuzycie = as_utworz_wykres_liniowy_fazy_renderowania(
         as_probki = as_probki,
-        as_nazwa_pola = "wykorzystanie_gpu_procent",
+        as_nazwa_pola = "as_wykorzystanie_gpu_procent",
         as_tytul = (
             "Wykorzystanie GPU podczas właściwego renderu - pomiar " f"{as_numer_testu}"
         ),
@@ -328,7 +327,7 @@ def as_utworz_wykres_liniowy_fazy_renderowania(
         as_probka
         for as_probka in as_probki
         if (
-            as_probka.get("znacznik_czasu_unix_s") is not None
+            as_probka.get("as_znacznik_czasu_unix_s") is not None
             and as_probka.get(as_nazwa_pola) is not None
         )
     ]
@@ -338,15 +337,15 @@ def as_utworz_wykres_liniowy_fazy_renderowania(
 
     as_prawidlowe_probki = sorted(
         as_prawidlowe_probki,
-        key=lambda as_probka: (as_probka["znacznik_czasu_unix_s"])
+        key=lambda as_probka: (as_probka["as_znacznik_czasu_unix_s"])
     )
 
     as_pierwszy_znacznik_czasu = (
-        as_prawidlowe_probki[0]["znacznik_czasu_unix_s"]
+        as_prawidlowe_probki[0]["as_znacznik_czasu_unix_s"]
     )
 
     as_czasy_renderowania = [
-        (as_probka["znacznik_czasu_unix_s"]- as_pierwszy_znacznik_czasu)
+        (as_probka["as_znacznik_czasu_unix_s"]- as_pierwszy_znacznik_czasu)
         for as_probka in as_prawidlowe_probki
     ]
 
@@ -401,7 +400,7 @@ def as_utworz_wykresy_porownawcze_fazy_renderowania(
         as_wynik
         for as_wynik in as_wyniki if(
             as_wynik.get("as_wlasciwy_czas_renderowania_s") is not None 
-            and as_wynik.get("render_energia_wh") is not None
+            and as_wynik.get("as_render_energia_wh") is not None
         )
     ]
 
@@ -422,7 +421,7 @@ def as_utworz_wykresy_porownawcze_fazy_renderowania(
     ]
 
     as_wlasciwa_energia_renderu = [
-        as_wynik["render_energia_wh"]
+        as_wynik["as_render_energia_wh"]
         for as_wynik in as_prawidlowe_wyniki
     ]
 
@@ -450,8 +449,14 @@ def as_utworz_wykresy_porownawcze_fazy_renderowania(
         alpha=0.3
     )
 
+    as_slupki_czasu = plt.bar(
+        as_numery_pomiarow,
+        as_wlasciwy_czas_renderu,
+        color="tab:blue"
+    )
+
     for as_slupek, as_wartosc in zip(
-        as_slupek,
+        as_slupki_czasu,
         as_wlasciwy_czas_renderu
     ):
         plt.text(
@@ -491,15 +496,21 @@ def as_utworz_wykresy_porownawcze_fazy_renderowania(
 
     plt.title("Energia GPU właściwego renderowania")
     plt.xlabel("Numer pomiaru")
-    plt.ylabel("Enegria GPU [Wh]")
+    plt.ylabel("Energia GPU [Wh]")
     plt.xticks(as_numery_pomiarow)
     plt.grid(
         axis="y",
         alpha=0.3
     )
 
+    as_slupki_energii = plt.bar(
+        as_numery_pomiarow,
+        as_wlasciwa_energia_renderu,
+        color="tab:orange"
+    )
+
     for as_slupek, as_wartosc in zip(
-        as_slupek,
+        as_slupki_energii,
         as_wlasciwa_energia_renderu
     ):
         plt.text(

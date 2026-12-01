@@ -4,7 +4,7 @@ import threading
 import time
 
 
-class asNvidiaGpuMonitor:
+class as_NvidiaGpuMonitor:
     """
     Monitoruje parametry karty graficznej NVIDIA za pomocą programu nvidia-smi.
     Monitoring działa w osobnym wątku, dzięki czemu dane GPU mogą być zbierane równolegle z renderowaniem.
@@ -28,10 +28,10 @@ class asNvidiaGpuMonitor:
         self.as_callback_probka = as_callback_probka
 
         # Lista wszystkich poprawnie pobranych próbek GPU.
-        self.as_samples = []
+        self.as_probki = []
 
         # Lista błędów, które wystąpiły podczas monitorowania.
-        self.as_errors = []
+        self.as_bledy = []
 
         # Event umożliwiający zatrzymanie pętli monitorującej.
         self._as_stop_event = threading.Event()
@@ -127,7 +127,7 @@ class asNvidiaGpuMonitor:
                 as_kod_bledu = (as_wynik.stderr.strip())
 
                 if as_kod_bledu:
-                    self.as_errors.append(as_kod_bledu)
+                    self.as_bledy.append(as_kod_bledu)
 
                 return None
 
@@ -140,7 +140,7 @@ class asNvidiaGpuMonitor:
 
             # Zabezpieczenie przed pustą odpowiedzią.
             if not as_linie_wyjscia:
-                self.as_errors.append("Program nvidia-smi zwrócił pustą odpowiedź.")
+                self.as_bledy.append("Program nvidia-smi zwrócił pustą odpowiedź.")
                 return None
 
             as_linia_wyjscia = (as_linie_wyjscia[0])
@@ -150,25 +150,25 @@ class asNvidiaGpuMonitor:
 
             # Oczekujemy dokładnie pięciu parametrów.
             if len(as_wartosci) != 5:
-                self.as_errors.append("Nieprawidłowa liczba wartości: "f"{as_linia_wyjscia}")
+                self.as_bledy.append("Nieprawidłowa liczba wartości: "f"{as_linia_wyjscia}")
                 return None
 
             # Zwrócenie jednej próbki jako słownika.
             return {
-                "nazwa_gpu": as_wartosci[0],
-                "moc_w": self._as_parse_number(as_wartosci[1]),
-                "temperatura_c": (self._as_parse_number(as_wartosci[2])),
-                "wykorzystanie_gpu_procent": (self._as_parse_number(as_wartosci[3])),
-                "wykorzystanie_pamieci_mb": (self._as_parse_number(as_wartosci[4])),
+                "as_nazwa_gpu": as_wartosci[0],
+                "as_moc_w": self._as_parse_number(as_wartosci[1]),
+                "as_temperatura_c": (self._as_parse_number(as_wartosci[2])),
+                "as_wykorzystanie_gpu_procent": (self._as_parse_number(as_wartosci[3])),
+                "as_wykorzystanie_pamieci_mb": (self._as_parse_number(as_wartosci[4])),
             }
 
         except subprocess.TimeoutExpired:
-            self.as_errors.append("Przekroczono czas oczekiwania na odpowiedź nvidia-smi.")
+            self.as_bledy.append("Przekroczono czas oczekiwania na odpowiedź nvidia-smi.")
 
             return None
 
         except Exception as as_blad:
-            self.as_errors.append(str(as_blad))
+            self.as_bledy.append(str(as_blad))
 
             return None
     #------------------------------------------------------------------------
@@ -183,34 +183,50 @@ class asNvidiaGpuMonitor:
         #- bezwzględny znacznik czasu UNIX.
 
         while not self._as_stop_event.is_set():
-            # Czas względny do mierzenia przebiegu pomiaru.
-            as_czas_probkowania = time.perf_counter()
 
-            # Czas UNIX pozwalający porównać próbkę
-            # ze znacznikami utworzonymi przez Blender.
-            as_znacznik_czasu_unix_s = time.time()
+            as_poczatek_cyklu = time.perf_counter()
+
+            as_unix_przed_odczytem = time.time()
 
             as_dane_gpu = self._as_read_gpu_data()
 
+            # Czas względny do mierzenia przebiegu pomiaru.
+            as_czas_po_odczycie = time.perf_counter()
+
+            # Czas UNIX pozwalający porównać próbkę ze znacznikami utworzonymi przez Blender.
+            as_unix_po_odczycie = time.time()
+
+
             if as_dane_gpu is not None:
-                as_czas_trwania = (as_czas_probkowania - self._as_start_time)
+                as_czas_probkowania = (
+                    as_poczatek_cyklu + as_czas_po_odczycie) / 2
 
-                as_dane_gpu["czas_s"] = (as_czas_trwania)
+                as_znacznik_czasu_unix_s = (
+                    as_unix_przed_odczytem + as_unix_po_odczycie) / 2
 
-                as_dane_gpu["znacznik_czasu_unix_s"] = as_znacznik_czasu_unix_s
+                as_czas_trwania = as_czas_probkowania - self._as_start_time
 
-                self.as_samples.append(as_dane_gpu)
+                as_dane_gpu["as_czas_s"] = as_czas_trwania
+                as_dane_gpu["as_znacznik_czasu_unix_s"] = as_znacznik_czasu_unix_s
+
+                self.as_probki.append(as_dane_gpu)
 
                 if self.as_callback_probka is not None:
                     try:
                         self.as_callback_probka(as_dane_gpu.copy())
 
-                    except Exception as as_error:
-                        self.as_errors.append(
-                            "Błąd callbacku próbki GPU: {as_error}"
+                    except Exception as as_blad:
+                        self.as_bledy.append(
+                            f"Wyjątek w callbacku próbki: {as_blad}"
                         )
 
-            self._as_stop_event.wait(self.as_interwal_probki)
+            as_czas_cyklu = time.perf_counter() - as_poczatek_cyklu
+
+            as_pozostaly_czas = max(0.0, (
+                self.as_interwal_probki - as_czas_cyklu
+            ))
+
+            self._as_stop_event.wait(as_pozostaly_czas)
     #-----------------------------------------------------------------------------------
 
     #-----------------
@@ -225,8 +241,8 @@ class asNvidiaGpuMonitor:
             raise RuntimeError("Monitoring GPU jest już uruchomiony.")
 
         # Wyczyszczenie danych z poprzedniego testu.
-        self.as_samples = []
-        self.as_errors = []
+        self.as_probki = []
+        self.as_bledy = []
 
         # Wyzerowanie sygnału zatrzymania.
         self._as_stop_event.clear()
@@ -237,7 +253,7 @@ class asNvidiaGpuMonitor:
         # Utworzenie osobnego wątku monitorującego.
         self._as_thread = threading.Thread(
             target=self._as_monitoring_loop,
-            name="AsNvidiaGpuMonitor",
+            name="as_NvidiaGpuMonitor",
             daemon=True,
         )
 
@@ -259,5 +275,5 @@ class asNvidiaGpuMonitor:
             self._as_thread.join(timeout=10)
 
         # copy() chroni listę przechowywaną w obiekcie przed przypadkową zmianą poza klasą.
-        return self.as_samples.copy()
+        return self.as_probki.copy()
     #-------------------------------------------------------------------------------

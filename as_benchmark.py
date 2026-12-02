@@ -1,40 +1,45 @@
-#Obsługa plików csv
+"""
+Sterowanie przebiegiem sesji benchmarkowej.
+Realizowanie walidacji konfiguracji, uruchamiania programu Blender, monitorowania GPU, obliczania statystyk oraz zapisywania wyników
+i wykresów w katalogu sesji.
+Rozdzielanie czasu całego procesu Blender od czasu właściwej fazy renderowania wyznaczonej przez zdarzenia Blender API.
+"""
+
+# Obsługa plików wynikowych i konfiguracyjnych.
 import csv
-#Obliczanie podstawowych statystyk
-#Import do operacji na plikach .json
 import json
-#Import do wykorzystania z funkcji systemu operacyjnego
+
+# Operacje systemowe oraz uruchamianie procesu Blender.
 import os
-import statistics
-#Pozwala na uruchomienie Blendera
-import subprocess
-#Import wątki
-import threading
-#Pomiar czasu
-import time
-#Zapis daty i godziny
-from datetime import datetime
-#Obsługa ścieżek i plików
-from pathlib import Path
-#Informacje o systemie operacyjnym i środowisku
 import platform
-#Dostep do informacji i funkcji zwiazanych z interpreterem Pythona
+import subprocess
 import sys
-#Import klasy as_NvidiaGpuMonitor
+
+# Obliczenia statystyczne, obsługa wątków i pomiar czasu.
+import statistics
+import threading
+import time
+
+# Obsługa dat, ścieżek i plików.
+from datetime import datetime
+from pathlib import Path
+
+# Monitorowanie telemetrii GPU za pomocą nvidia-smi.
 from as_monitor_gpu import as_NvidiaGpuMonitor
-#Import funkcji as_oblicz_statystyki_gpu i as_oblicz_koszt_renderu
-from as_analiza import(
+
+# Obliczanie statystyk energetycznych i kosztu renderowania.
+from as_analiza import (
     as_oblicz_statystyki_gpu,
-    as_oblicz_koszt_renderu
+    as_oblicz_koszt_renderu,
 )
-#Import funkcji as_utworz_wykresy_porowniania i as_utworz_wykresy_powtorzen z as_wykresy
-from as_wykresy import(
+
+# Tworzenie wykresów pojedynczych i porównawczych.
+from as_wykresy import (
     as_utworz_wykres_porownania,
     as_utworz_wykresy_powtorzen,
     as_utworz_wykresy_fazy_renderowania,
-    as_utworz_wykresy_porownawcze_fazy_renderowania
+    as_utworz_wykresy_porownawcze_fazy_renderowania,
 )
-
 #--------------------
 #Część konfiguracyjna
 #--------------------
@@ -94,25 +99,27 @@ as_WERSJA_APLIKACJI = "0.13.0"
 #--------
 #Zmienne stanu aktualnego statusu benchmarku
 #--------
-#Przechowuje informacje, że użytkownik chce przerwać test
+# Zdarzenie wykorzystywane do zgłoszenia przerwania benchmarku.
 as_ZATRZYMAJ_EVENT = threading.Event()
-#Aktualnie działający proces Blendera
+
+# Referencja do aktualnego procesu Blender umożliwiająca jego kontrolowane zakończenie.
 as_AKTUALNY_PROCES = None
-#Przekazanie aktualnego postępu Benchmarku do GUI
+
+# Funkcje zwrotne przekazujące postęp i telemetrię do GUI.
 as_CALLBACK_POSTEP = None
 #Przekazanie aktualnej telemetrii do GUI
 as_CALLBACK_TELEMETRIA = None
 #---------------------------------------------------------------------
 
 #------
-#Przerwanie benchmarku przez użytkownika
+# Rozróżnienie przerwania przez użytkownika od błędu programu.
 #------
 class as_PrzerwanieBenchmarkError(Exception):
     pass
 #--------------------------------------------
 
 #------
-#Przywraca stan poprzedzający rozpoczęcie nowej sesji
+# Przywrócenie stanu początkowego przed nową sesją.
 #------
 def as_reset_stan_sesji():
 
@@ -123,7 +130,7 @@ def as_reset_stan_sesji():
 #------------------------------
 
 #-------
-#Zgłasza żądanie przerwania wykonywania benchmarku
+# Zgłoszenie żądania zatrzymania benchmarku.
 #-------
 def as_zadanie_stop():
 
@@ -143,6 +150,7 @@ def as_zadanie_stop():
     print("Zatrzymywanie procesu Blender...")
 
     try:
+        # Próba kontrolowanego zakończenia procesu.
         as_proces.terminate()
         as_proces.wait(timeout=5)
 
@@ -152,6 +160,7 @@ def as_zadanie_stop():
             f"Następuje wymuszenie zamknięcia..."
         )
 
+        # Wymuszenie zakończenia po przekroczeniu czasu oczekiwania.
         as_proces.kill()
         as_proces.wait(timeout=5)
     except Exception as as_error:
@@ -162,9 +171,12 @@ def as_zadanie_stop():
 #---------------------------------------------
 
 #---------
-#Sprawdzenie, czy użytkownik wybrał Stop.
+# Przerwanie aktualnego etapu po zgłoszeniu żądania Stop.
 #---------
 def as_sprawdz_zadanie_stop():
+    """
+    Zgłoszenie kontrolowanego wyjatku umozliwiajacego przejscie do obslugi przerwanej sesji
+    """
 
     if as_ZATRZYMAJ_EVENT.is_set():
         raise as_PrzerwanieBenchmarkError(
@@ -173,7 +185,7 @@ def as_sprawdz_zadanie_stop():
 #-------------------------------------------
 
 #--------
-#Przekazanie informacji o aktualnym postępie benchmarku do GUI
+# Przekazanie bieżącego postępu do interfejsu graficznego.
 #--------
 def as_przekaz_postep(as_stan, as_zakonczono, as_calosc):
     if as_CALLBACK_POSTEP is not None:
@@ -185,7 +197,7 @@ def as_przekaz_postep(as_stan, as_zakonczono, as_calosc):
 #--------------------------------------------------------------
 
 #-------
-#Przekazuje bieżącą próbkę GPU do GUI
+# Przekazanie bieżącej próbki GPU do interfejsu graficznego.
 #-------
 def as_przekaz_telemetria(as_probka):
     if as_CALLBACK_TELEMETRIA is not None:
@@ -193,9 +205,12 @@ def as_przekaz_telemetria(as_probka):
 #-------------------------------------------------------------------
 
 #--------
-#Czeka określony czas, reagujac na żądanie Stop użytkownika.
+# Oczekiwanie z możliwością natychmiastowego przerwania.
 #--------
 def as_czekaj_jesli_stop(as_sekundy):
+    """
+    Dzielenie oczekiwania na krótkie odcinki umożliwiająceszybką reakcję na żądanie zatrzymania.
+    """
 
     if (as_sekundy) <= 0:
         return
@@ -207,6 +222,7 @@ def as_czekaj_jesli_stop(as_sekundy):
 
         as_pozostaly_czas = as_czas_koncowy - time.perf_counter()
 
+        # Oczekiwanie maksymalniej 0,2 s przed ponownym sprawdzeniem zatrzymania
         as_ZATRZYMAJ_EVENT.wait(
             timeout=min(0.2, as_pozostaly_czas)
         )
@@ -214,12 +230,15 @@ def as_czekaj_jesli_stop(as_sekundy):
 #--------------------------------------------------------------------------------
 
 #---------
-#Zebranie informacji o środowisku
+# Bezpieczne wykonanie polecenia systemowego.
 #---------
 def as_zbierz_info_srodowiskowe(
         as_komenda,
         as_przerwa_s=10
 ):
+    """
+    Zwracanie tekstowego wyniku polecenia albo None w przypadku błędu, przekroczenia czasu lub pustej odpowiedzi.
+    """
     try:
         as_komenda_wynik = subprocess.run(
             as_komenda,
@@ -244,7 +263,7 @@ def as_zbierz_info_srodowiskowe(
 #--------------------------------------------------------------------------
 
 #----------
-#Pobranie wersji programu blender
+# Pobranie wersji programu Blender z parametru --version.
 #----------
 def as_get_wersja_blender():
     as_output_tekst = as_zbierz_info_srodowiskowe(
@@ -260,9 +279,12 @@ def as_get_wersja_blender():
 #--------------------------------------------------------------------
 
 #---------------
-#Zmiana tekstu na liczbę całkowitą lub None
+# Warunkowa konwersja wartości tekstowej na liczbę całkowitą.
 #---------------
 def as_parse_na_int_warunkowe(as_wartosc):
+    """
+    Zwracanie None dla wartości pustych, nieobsługiwanych albo niemożliwych do przekształcenia.
+    """
 
     if as_wartosc is None:
         return None
@@ -290,9 +312,12 @@ def as_parse_na_int_warunkowe(as_wartosc):
 #--------------------------------------------------------------------
 
 #--------
-#Pobranie informacji o GPU i jej sterowniku
+# Pobranie danych identyfikacyjnych GPU i sterownika.
 #--------
 def as_get_nvidia_info_gpu():
+    """
+    Odczytanie nazwy GPU, wersji sterownika, wersji VBIOS i całkowitej pamięci VRAM za pomocą nvidia-smi.
+    """
 
     as_komenda = [
         "nvidia-smi",
@@ -344,7 +369,7 @@ def as_get_nvidia_info_gpu():
 #----------------------------------------------------------------------
 
 #---------
-#Pobiera podstawowe informacje o systemie uzytkownika
+# Zebranie informacji o systemie i środowisku Python.
 #---------
 def as_get_info_system():
     return{
@@ -359,7 +384,7 @@ def as_get_info_system():
 #-------------------------------------------------------------------------
 
 #-----------
-#Stworzenie opisu konfiguracji sesji
+# Utworzenie pełnego opisu konfiguracji sesji.
 #-----------
 def as_utworz_konfiguracje_sesji(
     as_nazwa_gpu,
@@ -367,6 +392,9 @@ def as_utworz_konfiguracje_sesji(
     as_ukonczone_powtorzenia=0,
     as_status_sesji="w_trakcie"
 ):
+    """
+    Połączenie informacji o aplikacji, systemie, Blenderze, GPU i parametrach benchmarku w jeden słownik.
+    """
     as_info_gpu = as_get_nvidia_info_gpu()
 
     if not as_info_gpu.get("as_nazwa"):
@@ -408,9 +436,13 @@ def as_utworz_konfiguracje_sesji(
 #--------------------------------------------------------------------
 
 #---------
-#Pobranie właściwego czasu utworzenia sesji
+# Zachowanie pierwotnego czasu utworzenia sesji.
 #---------
 def as_pobierz_czas_utworzenia_sesji(as_sciezka_konfiguracji):
+    """
+    Odczytanie czasu utworzenia z istniejącego pliku. Zastosowanie aktualnego czasu w przypadku braku
+    albo uszkodzenia konfiguracji.
+    """
 
     as_aktualny_czas = datetime.now().isoformat(timespec="seconds")
     if not as_sciezka_konfiguracji.is_file():
@@ -445,9 +477,9 @@ def as_pobierz_czas_utworzenia_sesji(as_sciezka_konfiguracji):
         return as_aktualny_czas
     return as_czas_utworzenia
 #-------------------------------------------------------
-#--------------------------------------------
+
 #----------
-#Zapisuje konfigurację sesji do pliku JSON.
+# Atomowy zapis konfiguracji sesji do pliku JSON.
 #----------
 def as_zapisz_konfiguracje_sesji(
     as_katalog_sesji,
@@ -455,6 +487,9 @@ def as_zapisz_konfiguracje_sesji(
     as_ukonczone_powtorzenia=0,
     as_status_sesji="w_trakcie"
 ):
+    """
+    Zapisanie danych do pliku tymczasowego, a następnie zastąpienie właściwego pliku konfiguracji.
+    """
     as_sciezka_konfiguracji =(as_katalog_sesji / "sesja_config.json")
 
     as_sciezka_temp = (as_katalog_sesji / "sesja_config.tmp")
@@ -478,6 +513,7 @@ def as_zapisz_konfiguracje_sesji(
             ensure_ascii=False,
             indent=4
         )
+    # Zastąpienie pliku docelowego dopiero po zakonczeniu pelnego zapisu konfiguracji
     as_sciezka_temp.replace(as_sciezka_konfiguracji)
 
     print(
@@ -488,10 +524,11 @@ def as_zapisz_konfiguracje_sesji(
 #------------------------------------------------------------------------
 
 #----------
-#WALIDACJA KONFIGURACJI (wykrycie błędu zatrzymuje test)
+# Walidacja konfiguracji przed rozpoczęciem benchmarku.
 #----------
 def as_sprawdzenie_konfiguracji():
-    """Sprawdza poprawność konfiguracji benchmarku, w tym ścieżki do plików i katalogów"""
+    """
+    Sprawdzenie ścieżek, parametrów liczbowych oraz dostępu do wskazanej karty NVIDIA."""
 
     if not as_BLENDER_PATH.is_file():
         raise FileNotFoundError(f"Nie znaleziono pliku blender.exe w ścieżce: {as_BLENDER_PATH}")
@@ -523,7 +560,7 @@ def as_sprawdzenie_konfiguracji():
         raise ValueError("Przerwa między pomiarami nie może być liczbą ujemną.")
 
     if as_INTERWAL_PROBKI <= 0:
-        raise ValueError("Inetrwał monitorowania musi być większy niż 0.")
+        raise ValueError("Interwał monitorowania musi być większy niż 0.")
 
     print("Sprawdzenie dostępu do karty NVIDIA....")
 
@@ -549,12 +586,15 @@ def as_sprawdzenie_konfiguracji():
 #-------------------------------------------------------------------
 
 #-------
-#Funckja odczytywanie znacnzików czasu zapisanych przez Blender
+# Odczytanie znaczników właściwej fazy renderowania.
 #-------
 def as_odczytaj_znaczniki_blender(as_znaczniki_sciezka):
+    """
+    Odczytanie czasu rozpoczęcia i zakończenia renderowania zapisanego przez obserwator uruchamiany w Blenderze.
+    """
 
     if not as_znaczniki_sciezka.is_file():
-        print("Osrzeżenie: Blender nie utworzył pliku znaczników renderowania.")
+        print("Ostrzeżenie: Blender nie utworzył pliku znaczników renderowania.")
         return None
 
     try:
@@ -585,17 +625,19 @@ def as_odczytaj_znaczniki_blender(as_znaczniki_sciezka):
         )
         return as_znaczniki
 
-    as_znaczniki["as_render_czas_trwania"] = (
-        as_render_koniec - as_render_start
-    )
+    # Wyznaczenie właściwego renderowania na podstawie zdarzeń render_init i render_complete
+    as_znaczniki["as_render_czas_trwania"] = (as_render_koniec - as_render_start)
     
     return as_znaczniki
 #----------------------------------------------------------------
 
 #---------
-#Zwrot próbek znajdujacych się między początkiem i końcem właściwego renderowania
+# Wybór telemetrii przypadającej na właściwe renderowanie.
 #---------
 def as_wybierz_probki_fazy_wlasciwego_renderowania(as_probki, as_znaczniki_renderowania):
+    """
+    Wybranie próbek, których znaczniki UNIX znajdują się pomiędzy rozpoczęciem i zakończeniem renderowania.
+    """
 
     if not as_znaczniki_renderowania:
         return []
@@ -614,6 +656,7 @@ def as_wybierz_probki_fazy_wlasciwego_renderowania(as_probki, as_znaczniki_rende
     return [
         as_probka
         for as_probka in as_probki if (
+                # Wspólny czas UNIX pozwala na porównanie probek monitora GPU, ze zdarzeniami zapisyanymi przez proces Blender.
             as_probka.get("as_znacznik_czasu_unix_s") is not None and as_render_start
             <= as_probka["as_znacznik_czasu_unix_s"]
             <= as_render_koniec
@@ -622,10 +665,12 @@ def as_wybierz_probki_fazy_wlasciwego_renderowania(as_probki, as_znaczniki_rende
 #-------------------------------------------------------
 
 #------------
-#Każde uruchomienie benchmarku tworzy osobny katalog, żeby wyniki nie zostały nadpisane
+# Utworzenie oddzielnego katalogu dla każdej sesji.
 #------------
 def as_utworz_katalog_sesji():
-    """Tworzy osobne katalogi dla każdej sesji testowej w katalogu wyników benchmarku"""
+    """
+    Zastosowanie daty i czasu w nazwie katalogu zapobiega nadpisywaniu wyników wcześniejszych testów.
+    """
 
     #Utworzenie nazwy sesji na podstawie aktualnej daty i czasu w formacie YYYY-MM-DD_HH-MM-SS
     as_nazwa_sesji = datetime.now().strftime(
@@ -638,6 +683,7 @@ def as_utworz_katalog_sesji():
     #Tworzenie katalogu sesji, jeśli nie istnieje
     as_katalog_sesji.mkdir(
         parents=True, 
+        # zgłoszenie bledu w przypadku utworzenia dwoch sesji o tej samej nazwie
         exist_ok=False
     )
 
@@ -645,20 +691,22 @@ def as_utworz_katalog_sesji():
 #------------------------------------------------------------------------------------------
 
 #---------
-#Funkcja wykonania pojedyńczego renderu, dodatkowo mierzy cczas działania procesu Blender
+# Uruchomienie pojedynczego procesu Blender i monitoringu GPU.
 #---------
 def as_renderowanie_blender(
         as_nazwa_uruchomienia, 
         as_znaczniki_sciezka, 
         as_monitor_gpu=True 
     ):
-    """Uruchamia renderowanie sceny testowej oraz zwraca czas wykonywania renderu"""
+    """
+    Uruchomienie renderowania w trybie wsadowym, opcjonalne zbieranie telemetrii oraz pomiar całkowitego czasu procesu.
+    """
 
     global as_AKTUALNY_PROCES
 
     as_sprawdz_zadanie_stop()
 
-    #Polecenie Blendera do uruchomienia renderowania sceny testowej w trybie batch (format blender.exe - b -f <numer_klatki> <scena_testowa.blend>)
+    #ruchomienie Blendera bez interfejsu graficznego, załadowanie sceny i obserwatora oraz render wskazanej klatki.
     as_polecenie_blender = [
         str(as_BLENDER_PATH),
         "-b", 
@@ -693,6 +741,7 @@ def as_renderowanie_blender(
     as_czas_startu = time.perf_counter()
 
     try:
+        # Przekazanie sceizki pliku znacznikow od osobnego procesu Blender za pomoca zmiennej srodowiskowej
         as_proces_srodowisko = os.environ.copy()
         as_proces_srodowisko[
             "as_GPU_BENCHMARK_PATH"
@@ -701,6 +750,7 @@ def as_renderowanie_blender(
         if as_znaczniki_sciezka.exists():
             as_znaczniki_sciezka.unlink()
 
+        # Uruchomienie asynchornicznego procesu umożliwiającego równoległe monitorowanie GPU i obsługę żądania Stop. 
         as_AKTUALNY_PROCES = subprocess.Popen(
             as_polecenie_blender,
             env=as_proces_srodowisko
@@ -721,18 +771,18 @@ def as_renderowanie_blender(
             as_AKTUALNY_PROCES.wait()
         )
     
+    # Zatrzymanie monitora niezależnie od sposobu zakonczenia procesu Blender.
     finally:
-
         if as_monitor is not None:
             as_probki_gpu = as_monitor.as_stop()
 
-        #Pomiar czasu zakończenia działania testu
-        as_czas_końca = time.perf_counter()
+        # Wyznaczenie całkowitego czasu procesu za pomocą zegara monotonicznego
+        as_czas_konca = time.perf_counter()
 
         as_AKTUALNY_PROCES = None
     
     #Obliczenie czasu renderowania 
-    as_calkowity_czas_procesu = as_czas_końca - as_czas_startu
+    as_calkowity_czas_procesu = as_czas_konca - as_czas_startu
 
     as_sprawdz_zadanie_stop()
 
@@ -763,10 +813,12 @@ def as_renderowanie_blender(
 #------------------------------------------------------------------
 
 #-----------
-#Rozgrzewka przygotowuje GPU przed właściwą serią pomiarową, która nie jest uwzględniania w statystykach
+# Wykonanie renderu rozgrzewkowego poza statystykami.
 #-----------
 def as_renderowanie_rozgrzewkowe(as_katalog_sesji):
-    """Wykonuje render rozgrzewkowy bez zapisywania wyników do plisu CSV """
+    """
+    Wstępne obciążenie GPU i przygotowanie środowiska przed rozpoczęciem właściwej serii pomiarowej. 
+    """
 
     if not as_ROZGRZEWKA_ENABLED:
         print("Pomijanie renderu rozgrzewkowego.")
@@ -789,6 +841,7 @@ def as_renderowanie_rozgrzewkowe(as_katalog_sesji):
         as_katalog_sesji / "znaczniki_renderowanie_rozgrzewkowe.json"
     )
 
+    # Pominięcie telemetrii, ponieważ rozgrzewka, ponieważ rozgrzewka nie jest uwzgledniona w wynikach
     as_czas_rozgrzewki, as_nieuzwane_probki, as_nieuzywane_znaczniki = as_renderowanie_blender(
         as_nazwa_uruchomienia="render rozgrzewkowy",
         as_znaczniki_sciezka=as_znaczniki_sciezka,
@@ -809,7 +862,7 @@ def as_renderowanie_rozgrzewkowe(as_katalog_sesji):
 #----------------------------------------------------------------
 
 #------------
-#Funkcja odpowiada za zapis nieprzetowrzonych probkek gpu
+# Zapisanie nieprzetworzonych próbek GPU do pliku CSV.
 #------------
 def as_zapisz_probki_gpu(
         as_probki,
@@ -817,16 +870,21 @@ def as_zapisz_probki_gpu(
         as_katalog_sesji
 
 ):
+    """
+    Zapisanie pełnej telemetrii pojedynczego procesu Blender w osobnych wierszach pliku CSV.
+    """
     as_nazwa_pliku = f"run_{as_numer_pomiaru:02d}_probki_gpu.csv"
     as_csv_path = as_katalog_sesji / as_nazwa_pliku
 
     with as_csv_path.open(
         mode="w",
         newline="",
+        # astosowanie UTF-8 z BOM ułatwia prawidłowe otwieranie polskich znakow w programie Ms Excel
         encoding="utf-8-sig",
     ) as as_plik_csv:
         as_writer = csv.writer(
             as_plik_csv,
+            # Zastosowanie średnika jako separatora
             delimiter=";"
         )
 
@@ -872,15 +930,18 @@ def as_zapisz_probki_gpu(
 
 
 #--------------
-#Funkcja, która zapisuje każdy pomiar, jako słownik, a wszystkie pomiary następnie gromadzone są na liscie
+# Wykonanie pełnej serii właściwych pomiarów.
 #--------------
 def as_seria_renderowania(as_katalog_sesji):
+    """
+    Uruchomienie kolejnych renderów, obliczenie wyników oraz zapis próbek i wykresów każdego powtórzenia.
+    """
    
     # Lista wszystkich ukończonych pomiarów.
     as_wyniki = []
 
     for as_numer_testu in range(1, as_LICZBA_WYKONYWANYCH_TESTOW + 1 ):
-        # Sprawdzenie, czy użytkownik nie kliknął STOP.
+        # Sprawdzenie żądania zatrzymania przed rozpoczęciem każdego kolejnego pomiaru.
         as_sprawdz_zadanie_stop()
 
         as_przekaz_postep(
@@ -891,7 +952,7 @@ def as_seria_renderowania(as_katalog_sesji):
 
         as_nazwa_uruchomienia = (f"pomiar {as_numer_testu} z {as_LICZBA_WYKONYWANYCH_TESTOW}")
 
-        # Osobny plik znaczników dla każdego pomiaru.
+        # Utworzenie osobnego pliku znaczników dla każdego renderu.
         as_znaczniki_sciezka = (
             as_katalog_sesji / (f"test_{as_numer_testu:02d}_render_markers.json")
         )
@@ -902,7 +963,7 @@ def as_seria_renderowania(as_katalog_sesji):
             as_monitor_gpu=True
         )
 
-        # Wybierane są tylko próbki z przedziału: początek właściwego renderu do końca właściwego renderu
+        # Ograniczenie telemetrii do przedziału wyznaczonego przez render_init i render_complete.
         as_probki_wlasciwego_renderowania = (
             as_wybierz_probki_fazy_wlasciwego_renderowania(as_probki=as_probki_gpu, as_znaczniki_renderowania= (
                     as_znaczniki_renderowania
@@ -916,7 +977,7 @@ def as_seria_renderowania(as_katalog_sesji):
         if as_znaczniki_renderowania:
             as_czas_wlasciwego_renderowania_s = (as_znaczniki_renderowania.get("as_render_czas_trwania"))
 
-        # Statystyki obejmujące cały proces Blender: uruchomienie, wykonanie aż do zamkniecia
+        # Obliczenie statystyk całego procesu obejmującego uruchomienie, renderowanie i zamknięcie Blendera.
         as_statystyki_gpu_procesu = (
             as_oblicz_statystyki_gpu(as_probki=as_probki_gpu, as_calkowity_czas_procesu_s= (
                     as_czas_procesu_s
@@ -924,7 +985,7 @@ def as_seria_renderowania(as_katalog_sesji):
             )
         )
 
-        # Statystyki obejmujące tylko właściwą fazę renderowania.
+        # Obliczenie osobnych statystyk dla właściwej fazy renderowania raportowanej przez Blender.
         if (
             as_czas_wlasciwego_renderowania_s is not None and as_czas_wlasciwego_renderowania_s > 0 and len(
                 as_probki_wlasciwego_renderowania ) >= 2
@@ -937,8 +998,7 @@ def as_seria_renderowania(as_katalog_sesji):
             )
 
         else:
-            # Utworzenie słownika zastępczego w przypadku gdy Blender nie zapisał znacnzików albo nie 
-            # zebrał dwóch lub wiecej próbek właściwego renderu
+            # Utworzenie pustej struktury wynikowej przy braku znaczników lub niewystarczającej liczbie próbek.
             as_statystyki_gpu_renderu = {
                 "as_liczba_probek": 0,
                 "as_sredni_pobor_mocy_w": None,
@@ -965,7 +1025,7 @@ def as_seria_renderowania(as_katalog_sesji):
             )
         )
 
-        # Czas uruchamiania, wczytywania sceny, zapisywania i zamkania Blendera
+        # Wyznaczenie czasu poza właściwą fazą renderowania, obejmującego między innymi uruchamianie i zamykanie Blendera.
         as_narzut_procesu_s = None
 
         if (as_czas_wlasciwego_renderowania_s is not None):
@@ -985,7 +1045,7 @@ def as_seria_renderowania(as_katalog_sesji):
 
             "as_narzut_procesu_s": (as_narzut_procesu_s),
 
-            # Statystyki całego procesu Blender
+            # Rozwinięcie statystyk całego procesu bezpośrednio do słownika wyniku pojedynczego pomiaru.
             **as_statystyki_gpu_procesu,
 
             "as_koszt_energii": (as_koszt_energii_procesu),
@@ -1093,12 +1153,12 @@ def as_seria_renderowania(as_katalog_sesji):
 #------------------------------------------------------------------------------------
 
 #------------
-#Wyświetla statystyki GPU dla jednego pomiaru
+# Wyświetlenie telemetrii całego procesu Blender
 #------------
 def as_podsumowanie_gpu_pojedynczego_renderu(as_wynik):
 
     print()
-    print("Podsumowanie telemtrii GPU:")
+    print("Podsumowanie telemetrii GPU:")
 
     print(f"Liczba próbek: {as_wynik['as_liczba_probek']}")
 
@@ -1141,19 +1201,23 @@ def as_podsumowanie_gpu_pojedynczego_renderu(as_wynik):
 #-------------------------------------------------------------------------------
 
 #------------------
-#Z listy winików wybierane są czasy, na podstawie których obliczane są wyniki serii
+# Obliczenie statystyk czasu dla całej serii pomiarów.
 #------------------
-
 def as_oblicz_statystyki(as_wyniki):
-    """ Oblicza statystyki czasu wykonania renderowania dla wszystkich powtórzeń testu"""
+    """ 
+    Obliczenie średniej, mediany, wartości skrajnych i odchylenia standardowego czasu procesu Blender.
+    """
 
     as_czasy_renderowania = [as_wynik["as_czas_renderowania_s"] for as_wynik in as_wyniki]
-    
+
+    # Odchylenie standardowe wymaga co najmniej dwoch pomiarów
     if len(as_czasy_renderowania) >= 2:
         as_odchylenie_standardowe = statistics.stdev(as_czasy_renderowania)
     else:
         as_odchylenie_standardowe = 0.0
 
+    if not as_czasy_renderowania:
+        raise ValueError("Brak wyników do obliczenia statystyk.")
 
     return{
         "as_liczba_powtorzen": len(as_czasy_renderowania),
@@ -1166,18 +1230,14 @@ def as_oblicz_statystyki(as_wyniki):
 #-------------------------------------------------------
 
 #-------------
-#Utworzony plik zawiera wszystkie wyniki właściwych prób, zapisywane w osobnych wierszach
+# Zapisanie wszystkich pomiarów sesji do jednego pliku CSV.
 #-------------
 def as_zapis_pomiarow(
     as_wyniki,
     as_katalog_sesji,
 ):
     """
-    Zapisuje wyniki wszystkich pomiarów do CSV.
-
-    Plik zawiera osobno:
-    - dane całego procesu Blender,
-    - dane właściwej fazy renderowania.
+    Rozdzielenie wyników całego procesu Blender i właściwej fazy renderowania na osobne kolumny.
     """
 
     as_csv_path = (
@@ -1390,11 +1450,13 @@ def as_zapis_pomiarow(
 #---------------------------------------------------------------
 
 #-------------
-#Zawiera parametry scen oraz statystyki, obliczone na podstawie właściwych pomiarów
+# Zapisanie zbiorczych statystyk sesji do pliku CSV.
 #-------------
 
 def as_zapisz_podsumowanie(as_statystyki_wyniki, as_nazwa_gpu, as_katalog_sesji):
-    """Zapisuje podsumowanie statystyk do .csv"""
+    """     
+    Zapisanie konfiguracji testu oraz statystyk czasu.
+    """
 
     as_csv_path = as_katalog_sesji /"as_podsumowanie.csv"
 
@@ -1458,7 +1520,7 @@ def as_zapisz_podsumowanie(as_statystyki_wyniki, as_nazwa_gpu, as_katalog_sesji)
 #------------------------------------------------------------------------------------------
 
 #---------------
-#Pozwala na wyświetlenie podsumowania w terminalu
+# Wyświetlenie wyników całej sesji w terminalu lub GUI.
 #---------------
 
 def as_wyswietl_podsumowanie(
@@ -1466,11 +1528,7 @@ def as_wyswietl_podsumowanie(
     as_wyniki,
 ):
     """
-    Wyświetla podsumowanie całej sesji.
-
-    Najpierw przedstawia zbiorcze statystyki czasu,
-    a następnie dane każdego pomiaru z rozdzieleniem
-    całego procesu i właściwego renderowania.
+    Wyświetlenie statystyk zbiorczych oraz szczegółowych wyników każdego pomiaru.
     """
 
     print()
@@ -1692,7 +1750,7 @@ def as_wyswietl_podsumowanie(
 #---------------------------------------------------------------------------------------
 
 #-----------
-#Formatuje liczbę albo zwraca pusty tekst
+# Formatowanie wartości liczbowej do zapisu w pliku CSV.
 #-----------
 def as_formatowanie_warunkowe(as_wartosci, as_miejsca_po_przecinku=3):
 
@@ -1703,7 +1761,7 @@ def as_formatowanie_warunkowe(as_wartosci, as_miejsca_po_przecinku=3):
 #---------------------------------------------
 
 #----------
-#Wyświetla liczbę albo informacje o braku danych
+# Wyświetlenie wartości albo informacji o braku danych.
 #----------
 def as_wyswietlanie_warunkowe(as_etykieta, as_wartosci, as_jednostka):
     if as_wartosci is None:
@@ -1712,19 +1770,27 @@ def as_wyswietlanie_warunkowe(as_etykieta, as_wartosci, as_jednostka):
         print(f"{as_etykieta}: {as_wartosci:.2f} {as_jednostka}")
 #--------------------------------------------------------------------------------
 
-
+# ---------------------------------------------------------
+# Przeprowadzenie pełnej sesji benchmarkowej.
+# ---------------------------------------------------------
 def as_main():
+    """
+    Wykonanie walidacji, rozgrzewki, serii pomiarów, analizy oraz zapisu wszystkich wyników sesji.
+    """
 
     as_katalog_sesji = None
+    as_nazwa_gpu = None
     as_wyniki = []
 
     try:
+        # Przygotowanie stanu nowej sesji.
         as_reset_stan_sesji()
 
+        # Walidacja konfiguracji i utworzenie katalogu sesji.
         as_nazwa_gpu = as_sprawdzenie_konfiguracji()
-
         as_katalog_sesji = (as_utworz_katalog_sesji())
 
+        # Zapisanie początkowego stanu sesji.
         as_zapisz_konfiguracje_sesji(
             as_katalog_sesji=as_katalog_sesji,
             as_nazwa_gpu=as_nazwa_gpu,
@@ -1740,24 +1806,41 @@ def as_main():
         print(f"Interwał monitorowania: {as_INTERWAL_PROBKI} s")
         print(f"Katalog sesji: {as_katalog_sesji}")
 
+        # Wykonanie opcjonalnej rozgrzewki.
         as_renderowanie_rozgrzewkowe(as_katalog_sesji)
 
+        # Wykonanie właściwej serii pomiarowej.
         as_wyniki = as_seria_renderowania(
             as_katalog_sesji
         )
 
         as_sprawdz_zadanie_stop()
 
+        # Utworzenie wykresów zbiorczych.
         as_utworz_wykres_porownania(
             as_wyniki=as_wyniki,
             as_katalog_sesji=as_katalog_sesji
         )
-
         as_utworz_wykresy_porownawcze_fazy_renderowania(
             as_wyniki=as_wyniki,
             as_katalog_sesji=as_katalog_sesji
         )
 
+
+        # Obliczenie i zapis końcowych wyników.
+        as_statystyki_wyniki = (as_oblicz_statystyki(as_wyniki))
+        as_zapis_pomiarow(
+            as_wyniki,
+            as_katalog_sesji,
+        )
+        as_zapisz_podsumowanie(
+            as_statystyki_wyniki,
+            as_nazwa_gpu,
+            as_katalog_sesji
+        )
+        as_wyswietl_podsumowanie(as_statystyki_wyniki, as_wyniki)
+
+        # Zmiana statusu na ukonczony dopiero po prawidlowym wykonaniu wszystkich operacji koncowych
         as_zapisz_konfiguracje_sesji(
             as_katalog_sesji=as_katalog_sesji,
             as_nazwa_gpu=as_nazwa_gpu,
@@ -1765,31 +1848,14 @@ def as_main():
             as_status_sesji="ukonczono"
         )
 
-        as_statystyki_wyniki = (as_oblicz_statystyki(as_wyniki))
-
-        as_zapis_pomiarow(
-            as_wyniki,
-            as_katalog_sesji,
-        )
-
-        as_zapisz_podsumowanie(
-            as_statystyki_wyniki,
-            as_nazwa_gpu,
-            as_katalog_sesji
-        )
-
-        as_wyswietl_podsumowanie(as_statystyki_wyniki, as_wyniki)
-
+        # Przekazanie informacji o zakończeniu do GUI.
         as_przekaz_postep(
             as_stan="Benchmark zakończony",
             as_zakonczono=as_LICZBA_WYKONYWANYCH_TESTOW,
             as_calosc=as_LICZBA_WYKONYWANYCH_TESTOW
         )
-
         print()
-        print(
-            "Benchmark zakończony powodzeniem."
-        )
+        print("Benchmark zakończony powodzeniem.")
         print(
             f"Wyniki znajdują się w:\n"
             f"{as_katalog_sesji}"
@@ -1801,6 +1867,7 @@ def as_main():
             "as_wykonane_testy": len(as_wyniki)
         }
 
+    # Oddzielna obsługa kontrolowanego przerwania przez użytkownika.
     except as_PrzerwanieBenchmarkError:
         print()
         print("=" * 60),
@@ -1838,6 +1905,7 @@ def as_main():
             "as_wykonane_testy": len(as_wyniki)
         }
 
+    # Obsługa pozostałych błędów oraz zapisanie statusu sesji.
     except Exception as as_error:
         print()
         print("Nie udało się wykonać testu.")
@@ -1870,7 +1938,7 @@ def as_main():
             "as_error": str(as_error)
         }
     finally:
-
+        # Usunięcie referencji do procesu niezależnie od sposobu zakończenia benchmarku.
         global as_AKTUALNY_PROCES
         as_AKTUALNY_PROCES = None
 

@@ -1,37 +1,70 @@
-import queue
-import sys
-import os
-import threading
-import tkinter as tk
-from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
-import json
+# Moduł głównego interfejsu graficznego aplikacji benchmarkowej.
+"""
+Odpowiada za utworzenie okna GUI, obsługę zdarzeń, przekazywanie komunikatów z benchmarku 
+do interfejsu graficznego oraz aktualizację telemetrii GPU w czasie rzeczywistym, wyświetlanie komunikatów i logów,
+zapisywanie ustawień aplikacji do pliku JSON oraz wczytywanie ich przy starcie programu.
 
+Sam benchmark jest wykonywany w osobnym wątku, aby nie blokować głównej pętli Tkinter.
+"""
+
+# Obsługa komunikatów przekazywanych między wątkami
+import queue
+import threading
+
+
+# Operacje systemowe oraz przekierowanie standardowego wyjścia do kolejki komunikatów
+import os
+import sys
+
+#Obsługa plików ustawień JSON oraz ścieżek plików
+import json
+from pathlib import Path
+
+# Bilbioteka interfejsu graficznego
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+
+# Moduł z funkcjami benchmarku, który jest uruchamiany w osobnym wątku
 import as_benchmark
 
-#Ścieżka folderu projektowego
+# Katalog, w którym znajuje się uruchomiony plik mian.py, zastosowanie Path(__file__).resolve().parent 
+# pozwala na uruchomienie programu z dowolnego katalogu
 as_FOLDER_PROJEKTOWY = Path(__file__).resolve().parent
 
+# Plik przechowuje ostatnio używane ustawienia formularza GUI
 as_PLIK_USTAWIEN_PATH =(as_FOLDER_PROJEKTOWY / "ustawienia_app.json")
 
-#Przekazuje komunikaty print() z benchmarku do kolejki obsługiwanej przez interfejs graficzny.
+
 class as_Przekazanie_Komunikatow_Z_Benchmarku:
+    """
+    Obiekt zastępujący standardowe wyjście (sys.stdout) w wątku benchmarku, aby przekazywać komunikaty do kolejki.
+    Główny wątek GUI cyklicznie sprawdza kolejkę i aktualizuje logi w oknie aplikacji.
+    """
+
     def __init__(self, as_output_queue):
+        # Współdzielona kolejka komunikatów między wątkiem benchmarku a głównym wątkiem GUI
         self.as_output_queue = as_output_queue
 
     def write(self, as_text):
+        # Odpowiada za przekazanie tekstu do kolejki komunikatów.
         if as_text:
             self.as_output_queue.put(as_text)
 
     def flush(self):
+        # Metoda flush() jest wymagana, aby sys.stdout mógł być używany w kontekście przekierowania wyjścia.
         pass
 #--------------------------------------------------
 
 #Główne okno aplikacji benchmarkowej
 
 class as_Aplikacja_Benchmark:
+    """
+    Klasa zarządza interfejsem graficznym aplikacji benchmarkowej oraz komunikacją z modułem benchmarku.
+    """
 
     def __init__(self, as_root):
+        """
+        Inicjalizacja aplikacji, wczytanie ustawień, utworzenie interfejsu graficznego, uruchomienie kolejki logów."""
         self.as_root = as_root
 
         self.as_root.title(
@@ -41,27 +74,37 @@ class as_Aplikacja_Benchmark:
         self.as_root.geometry("980x800")
         self.as_root.minsize(800, 680)
 
+        # Kolejka oddziela wątek wykonujący benchmark od głównego wątku GUI, aby uniknąć blokowania interfejsu.
         self.as_output_queue = queue.Queue()
 
+        # Sprawdzenie, czy benchmark jest aktywny.
         self.as_benchmark_watek = None
         self.as_benchmark_dziala = False
 
+        # Referencja do okna logów. Wartość None oznacza, że okno logów nie jest aktualnie otwarte.
         self.as_logi_popup = None
         self.as_logi_popup_text = None
 
+        # Lista kontrolek konfiguracji, które mogą być włączane lub wyłączane w zależności od stanu benchmarku.
         self.as_kontrolki_konfiguracji = []
+
+        # Flaga informująca, czy aplikacja jest w trakcie zamykania. Używana do bezpiecznego zakończenia benchmarku przed zamknięciem.
         self.as_zamykanie_aplikacji = False
 
+        # Wczytanie zapisanych ustawień aplikacji z pliku JSON. Jeśli plik nie istnieje lub jest uszkodzony, zostaną użyte wartości domyślne.
         self.as_zapisane_ustawienia = self.as_wczytaj_ustawienia_aplikacji()
 
         self.as_utworz_zmienne()
 
-        #W przypadku braku pliku ustawień, tworzy go z wartościami domyślnymi
+        # Jeśli plik został usunięty lub nie istnieje, zostanie utworzony nowy plik ustawień z wartościami domyślnymi.
         self.as_utworz_plik_ustawien_jesli_brak()
 
         self.as_utworz_interfejs()
+
+        # Rozpoczęcie cyklicznego odczytywania kolejki logów
         self.as_kolejka_wyjsciowa_procesu()
 
+        # Przechwytuje zdarzenie zamknięcia okna, aby bezpiecznie zakończyć benchmark przed zamknięciem aplikacji.
         self.as_root.protocol(
             "WM_DELETE_WINDOW",
             self.as_zamknij_aplikacje,
@@ -73,11 +116,17 @@ class as_Aplikacja_Benchmark:
     #--------------------
     def as_utworz_zmienne(self):
 
-        #Najpierw wykorzystuje ustawienia z as_plik_ustawien.json
-        #Następnie są odczytywane wartości domyślne z as_benchmark.py
+        """
+        Tworzy zmienny Tkinter powiązane z interfejsem graficznym.
+
+        Dla każdej zmiennej odczytywane są dane z ustawienia_app.json. W przypadku braku ustawienia, 
+        używane są wartości domyślne z modułu as_benchmark.
+        """
+
 
         as_ustawienia = self.as_zapisane_ustawienia
 
+        # Zmienne konfiguracyjne przekazywane później do benchmarku
         self.as_zmienna_blender_path = tk.StringVar(
             value=as_ustawienia.get(
                 "as_blender_exe", str(as_benchmark.as_BLENDER_PATH)
@@ -179,14 +228,14 @@ class as_Aplikacja_Benchmark:
     #--------------------------------------------------------------------
 
     #--------------
-    #
+    #Tworzy plik ustawień aplikacji przy pierwszym uruchomieniu, jeśli plik nie istnieje.
     #--------------
     def as_utworz_plik_ustawien_jesli_brak(self):
         if as_PLIK_USTAWIEN_PATH.is_file():
             return
 
         try:
-            #Zabezpieczenie w przypadku braku katalogu nadrzędnego
+            # Katalog nadrzędny może nie istnieć po przeniesieniu programu do innego katalogu.
             as_PLIK_USTAWIEN_PATH.parent.mkdir(parents=True, exist_ok=True)
             
             self.as_zapisz_ustawienia_aplikacji()
@@ -203,6 +252,10 @@ class as_Aplikacja_Benchmark:
     #Wczytuje ostatnio używane ustawienia aplikacji 
     #----------
     def as_wczytaj_ustawienia_aplikacji(self):
+        """
+        Odczytuje ustawienia zapisane przez poprzednie uruchomienie.
+        W przypadku braku pliku ustawień lub błędnego formatu, zwraca pusty słownik. 
+        """
         if not as_PLIK_USTAWIEN_PATH.is_file():
             return {}
 
@@ -214,10 +267,12 @@ class as_Aplikacja_Benchmark:
                 as_ustawienia = json.load(as_plik_ustawien)
 
         except (OSError, json.JSONDecodeError) as as_blad:
+            # W przypadku błędu odczytu lub niepoprawnego formatu JSON, zwraca pusty słownik.
             print("Nie udało się odczytać zapisanych ustawień aplikacji.")
             print(as_blad)
             return {}
 
+        # Sprawdza, czy odczytane ustawienia są słownikiem. Jeśli nie, zwraca pusty słownik.
         if not isinstance(as_ustawienia, dict):
             return {}
 
@@ -227,6 +282,11 @@ class as_Aplikacja_Benchmark:
     #Zapisuje aktualne ustawienia GUI do JSON
     #--------
     def as_zapisz_ustawienia_aplikacji(self):
+
+        """
+        Zapisuje bieżące wartości formularza do ustawienia_app.json. Dane najpierw są zapisywane do pliku tymczasowego,
+        następnie plik tymaczasowy zastępuje plik docelowy po zakończeniu zapisu. Ogranicza to ryzyko powstania czesciowo zapisanego pliku json.
+        """
         as_ustawienia = {
             "as_blender_exe": self.as_zmienna_blender_path.get().strip(),
             "as_scena": self.as_zmienna_render_path.get().strip(),
@@ -240,6 +300,8 @@ class as_Aplikacja_Benchmark:
             "as_koszt_za_kwh_zl": float(self.as_zmienna_cena_za_kwh.get())
         }
 
+        # Zapis do pliku tymczasowego, który znajduje się w tym samym katalogu, co docelowy.
+        # Umożliwia to bezpieczne zastąpienie pliku docelowego po zakończeniu zapisu.
         as_temp_path = as_PLIK_USTAWIEN_PATH.with_suffix(".tmp")
 
         with as_temp_path.open(
@@ -252,6 +314,8 @@ class as_Aplikacja_Benchmark:
                 ensure_ascii=False,
                 indent=4
             )
+
+        # Zastępuje plik tymczasowy, dopiero po pełnym zapisaniu danych.
         as_temp_path.replace(as_PLIK_USTAWIEN_PATH)
     #-----------------------------------------------------------------------
 
@@ -259,6 +323,9 @@ class as_Aplikacja_Benchmark:
     #Włącza albo blokuje kontrolki konfiguracji
     #---------
     def as_ustaw_stan_kontrolek_konfiguracji(self, as_wlacz_kontrolki):
+        """
+        Ustawia stan kontrolek konfiguracji w zależności od tego, czy benchmark jest aktywny.
+        """
         as_stan = (
             "normal" if as_wlacz_kontrolki
             else "disabled"
@@ -286,24 +353,31 @@ class as_Aplikacja_Benchmark:
     #Czeka na zakończenie wątku benchmarku, nie blokując pętli głównej Tkinter
     #-----------
     def as_oczekuj_na_zakonczenie_przed_zamknieciem(self):
-
+        """
+        Czeka na  zakończenie wątku benchmarku bez blokowania głównej pętli Tkinter. 
+        """
         if (
             self.as_benchmark_watek is not None and 
             self.as_benchmark_watek.is_alive()
         ):
+            # Ponowne sprawdzenie zostanie wykonane przez pętle Tkinter. GUI nadal może przetwarzać zdarzenia.
             self.as_root.after(
                 100,
                 self.as_oczekuj_na_zakonczenie_przed_zamknieciem
             )
             return
+        # Wątek zakończył działanie, więc można bezpiecznie zapisać ustawienia i zamknąć aplikację.
         self.as_benchmark_dziala = False
         self.as_odblokuj_kontrolki_konfiguracji()
 
         try:
             self.as_zapisz_ustawienia_aplikacji()
+
         except(ValueError, tk.TclError, OSError) as as_error:
             print("Nie udało się zapisać ustawień aplikacji przy zamykaniu.")
             print(as_error)
+
+        # Zamknięcie głównego okna aplikacji, również wtedy, gdy zapis ustawień zakończy się błędem
         self.as_root.destroy()
     #--------------------------------------------------------
 
@@ -311,7 +385,12 @@ class as_Aplikacja_Benchmark:
     #Utworzenie wszyskich elementów okna interfejsu
     #------------
     def as_utworz_interfejs(self):
-        
+        """
+        Utworzenie interfejsu aplikacji benchmarkowej. 
+        Podzielone jest na: konfigurację ścieżek, ustawienia testu, przyciski sterujące i pasek postępu, panel telemetrii GPU i pole logów.
+        """
+
+        # Główny kontener, w którym znajdują się wszystkie elementy interfejsu
         as_glowny_frame = ttk.Frame(
             self.as_root,
             padding=15,
@@ -345,6 +424,8 @@ class as_Aplikacja_Benchmark:
             pady=(0, 15)
         )
 
+
+        # Sekcja ścieżek programu Blender, scena i katalogu wyników
         as_konfiguracja_frame = ttk.LabelFrame(
             as_glowny_frame,
             text="Konfiguracja benchmarku",
@@ -385,6 +466,8 @@ class as_Aplikacja_Benchmark:
             as_komenda_przycisk=self.as_wybierz_wyniki
         )
 
+
+        # Sekcja parametrów wykonywanego benchmarku.
         as_ustawienia_frame = ttk.LabelFrame(
             as_glowny_frame,
             text="Ustawienia testu",
@@ -568,6 +651,7 @@ class as_Aplikacja_Benchmark:
             pady=(8, 5)
         )
 
+        # Lista kontrolek konfiguracji, które mogą być włączane lub wyłączane w zależności od stanu benchmarku.
         self.as_kontrolki_konfiguracji.extend([
             self.as_powtorzenia_spinbox,
             self.as_klatka_spinbox,
@@ -578,6 +662,8 @@ class as_Aplikacja_Benchmark:
             self.as_rozgrzewka_checkbox
         ])
 
+
+        # Przyciski sterujące oraz pasek postępu
         as_obsluga_frame = ttk.Frame(as_glowny_frame)
 
         as_obsluga_frame.pack(
@@ -652,6 +738,7 @@ class as_Aplikacja_Benchmark:
             anchor="w",
         )
 
+        # Panel telemetrii GPU w czasie rzeczywistym
         as_telemetria_frame = ttk.LabelFrame(
             as_glowny_frame,
             text="Telemetria GPU w czasie rzeczywistym",
@@ -717,6 +804,8 @@ class as_Aplikacja_Benchmark:
             as_tytul = "Pamięć VRAM",
             as_zmienna = self.as_zmienna_pamiec_live
         )
+
+        # Pole logów benchmarku z możliwością powiększenia w osobnym oknie
 
         as_logi_frame = ttk.LabelFrame(
             as_glowny_frame,
@@ -942,6 +1031,8 @@ class as_Aplikacja_Benchmark:
       as_zakonczono,
       as_calosc      
     ):
+        """
+        Odbiera postęp z wątku benchmarku i przekazuje go do głównego wątku Tkinter, aby zaktualizować pasek postępu i komunikat stanu."""
         self.as_root.after(
             0,
             lambda: self.as_aktualizuj_postep(
@@ -990,6 +1081,8 @@ class as_Aplikacja_Benchmark:
     #Odbierz próbkę z wątku monitoringu GPU i przekazuje do głównego wątku Tkinter
     #-----------
     def as_otrzymaj_probke_telemetrii(self, as_probka):
+        """
+        Przekazuje próbkę GPU z wątku monitoringu do interfejsu aplikacji."""
         self.as_root.after(
             0,
             lambda as_dane_probki = as_probka:(
@@ -1184,7 +1277,12 @@ class as_Aplikacja_Benchmark:
     #Przekazanie wartości z interfejsu graficznego do as_benchmark.py
     #----------
     def as_przekazanie_do_benchmarku(self):
-        
+        """
+        Kopiuje zweryfikowane wartości z formularza do zmiennych konfiguracyjnych modołu as_benchmark.
+        Przekazuje również callback, dzięki którym moduł benchmarku może informować GUI o postępie i aktualnej telemetrii GPU.
+        """
+
+        # Ścieżki i parametry testu zastępują wartości domyślne zapisane w modlu as_benchmark.
         as_benchmark.as_BLENDER_PATH = Path(
             self.as_zmienna_blender_path.get().strip()
         )
@@ -1225,6 +1323,7 @@ class as_Aplikacja_Benchmark:
             self.as_zmienna_cena_za_kwh.get()
         )
 
+        # Callbacki tworzą most między wątkiem benchmarku a wątkiem GUI. Dzięki nim można aktualizować pasek postępu i wyświetlać próbki telemetrii GPU w czasie rzeczywistym.
         as_benchmark.as_CALLBACK_POSTEP = (
             self.as_otrzymaj_aktualizacje_postepu
         )
@@ -1255,6 +1354,9 @@ class as_Aplikacja_Benchmark:
     #Wywołanie funkcji sprawdzającej poprawność formularza oraz uruchomienie testu
     #---------
     def as_rozpocznij_benchmark(self):
+        """
+        Walidacja formularza, zapisanie ustawień aplikacji i uruchomienie benchmarku w osobnym wątku.
+        """
         if self.as_benchmark_dziala:
             messagebox.showwarning(
                 "Benchmark jest uruchomiony.",
@@ -1263,6 +1365,7 @@ class as_Aplikacja_Benchmark:
             return
 
         try:
+            # Konfiguracja jest przekazywana do modulu bechmarku dopiero po przejsciu wszyskich reguł walidacji.
             self.as_sprawdzenie_poprawnosci_danych()
             self.as_przekazanie_do_benchmarku()
             self.as_zapisz_ustawienia_aplikacji()
@@ -1272,6 +1375,7 @@ class as_Aplikacja_Benchmark:
             )
             return
 
+        # Po rozpoczęciu testu konfiguracja nie moze być zmieniana. 
         self.as_zablokuj_kontrolki_konfiguracji()
 
         self.as_wyczysc_logi()
@@ -1297,6 +1401,7 @@ class as_Aplikacja_Benchmark:
             "Uruchamianie benchmarku...\n"
         )
 
+        # Właściwe rendoerwanie nie może działać w głównym wątku, ponieważ zablokowałby pętlę zdzarzeń Tkinter.
         self.as_benchmark_watek = threading.Thread(
             target=self.as_wykonaj_render,
             name="BenchmarkThread",
@@ -1310,6 +1415,9 @@ class as_Aplikacja_Benchmark:
     #Zgłasza żądanie zatrzymania benchmarku
     #---------
     def as_zatrzymaj_benchmark(self):
+        """
+        Zgłoszenie ządania zatrzymania benchmarku. Samo zatrzymanie procesu Blendera odbywa się w osobnym wątku, aby nie blokować interfejsu graficznego.
+        """
 
         if not self.as_benchmark_dziala:
             return
@@ -1348,6 +1456,10 @@ class as_Aplikacja_Benchmark:
     #Bezpiecznie zamykanie aplikacji
     #---------
     def as_zamknij_aplikacje(self):
+        """
+        Zapisuje ustawienia i zamyka aplikację. Jeśli benchmark nadal działa, najpierw zatrzymuje proces Blendera, 
+        a następnie cyklicznie sprawdza zakończenie wątku benchmarku, aby nie zamknąć aplikacji w trakcie renderowania.
+        """
 
         if self.as_benchmark_dziala:
             as_czy_przerwac = messagebox.askyesno(
@@ -1360,7 +1472,8 @@ class as_Aplikacja_Benchmark:
 
             if not as_czy_przerwac:
                 return
-            
+
+            # Flagra informująca, że aplikacja jest w trakcie zamykania. 
             self.as_zamykanie_aplikacji = True
 
             as_benchmark.as_zadanie_stop()
@@ -1370,6 +1483,7 @@ class as_Aplikacja_Benchmark:
 
         self.as_odblokuj_kontrolki_konfiguracji()
 
+        # Gdy benchark nie działa, zapisywany jest stan formularza.
         try:
             self.as_zapisz_ustawienia_aplikacji()
 
@@ -1383,6 +1497,10 @@ class as_Aplikacja_Benchmark:
     #Wykonanie właściwego renderu poza wątkiem GUI.
     #--------
     def as_wykonaj_render(self):
+        """
+        Wykonywanie bencharku w wątku roboczmy.
+        Na czas działania stdout i stderr są przekierowane do obiektu zapisującego komunikaty w kolejce GUI. W bloku finally orginalne strumienie są przywracane.
+        """
 
         as_og_stdout = sys.stdout
         as_og_stderr = sys.stderr
@@ -1412,9 +1530,11 @@ class as_Aplikacja_Benchmark:
             )
 
         finally:
+            # Przywrócenie strumieni do stanu oryginalnego
             sys.stdout = as_og_stdout
             sys.stderr = as_og_stderr
 
+            # Zakończenie wątku roboczego jest obsługiwane w głównym wątku, ze względu na modyfikację kontrolek GUI.
             self.as_root.after(
                 0,
                 lambda: self.as_benchmark_wykonany(as_wynik)
@@ -1426,11 +1546,17 @@ class as_Aplikacja_Benchmark:
     #--------
     def as_benchmark_wykonany(self, as_wynik):
 
+        """
+        Przywrócenie stanu interfejsu na podstawie wyniku benchmarku. Metoda jest wykonywana w głównym wątku Tkinter. 
+        Obsługiwane są ukończenie, perzrwanie i zakończenie błędem.
+        """
         if self.as_zamykanie_aplikacji:
+            # Zamknięcie okna po zakończeniu działania wątku
             self.as_benchmark_dziala = False
             self.as_odblokuj_kontrolki_konfiguracji()
             return
-        
+
+        # Benchmark nie działa, więc można ponownie zmienić ustawienia testu, czy uruchomić go ponownie
         self.as_benchmark_dziala = False
 
         self.as_odblokuj_kontrolki_konfiguracji()
@@ -1482,13 +1608,19 @@ class as_Aplikacja_Benchmark:
     #Przeniesienie komunikatów kolejki do pola tekstowego
     #---------------
     def as_kolejka_wyjsciowa_procesu(self):
+        """
+        Przeniesienie komunikatów z kolejki wątku benchmarku do pola logów.
+        Opróżneinie wszystkich dostępnych elementów, a następnie ponowne sprawdzenie po 100ms. 
+        """
 
         try:
             while True:
+                # get_nowait() zatrzymuje interfejs, gdy kolejka jest chwilowo pusta
                 as_text = self.as_output_queue.get_nowait()
                 self.as_dodaj_logi(as_text)
 
         except queue.Empty:
+            # Pusta kolejka określa zwykły stan, a nie błąd.
             pass
 
         self.as_root.after(
@@ -1501,7 +1633,12 @@ class as_Aplikacja_Benchmark:
     #Dodanie tekstu do pola logów
     #-------
     def as_dodaj_logi(self, as_text):
+        """
+        Dopisanie tekstu do głównego pola logów.
+        Kontrolki są chwilowo przełączane ze stanu disabled na normal. Mimo, że pole jest read-only, wciaż musi zostac zmodyfikowane.
+        """
 
+        # Aktualizacja podstawowego pola logów
         self.as_logi_text.configure(
             state="normal"
         )
@@ -1517,6 +1654,7 @@ class as_Aplikacja_Benchmark:
             state="disabled"
         )
 
+        # Powiękoszne pole logow istnieje tylko wtedy, gdy użytkownik otworzy dodatkowe okno
         if (
             self.as_logi_popup_text is not None and
             self.as_logi_popup is not None and 

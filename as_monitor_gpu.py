@@ -1,3 +1,12 @@
+"""
+Monitortowanie parametrów karty graficznej NVIDIA podczas benchararku.
+
+Pobieranie telemetrii za pomocą programu nvidia-smi w osobnym wątku umożliwia równoległe
+wykonywanie renderowania i rejestorwanie parametrów karty graficznej.
+
+Każdej próbce przypisywany jest czas względny od uruchomienia monitorowania praz bezwzględny znacznil
+czasu UNIX. 
+"""
 import shutil
 import subprocess
 import threading
@@ -6,43 +15,38 @@ import time
 
 class as_NvidiaGpuMonitor:
     """
-    Monitoruje parametry karty graficznej NVIDIA za pomocą programu nvidia-smi.
-    Monitoring działa w osobnym wątku, dzięki czemu dane GPU mogą być zbierane równolegle z renderowaniem.
+    Monitorowanie parametrów GPU NVIDIA za pomocą programu nvidia-smi.
+    Wykonywanie pomiarów w osobnym wątku zapobiega blokowaniu procesu uruchamiającego Blender oraz interfejsu graficznego.
     """
 
     def __init__(self, as_gpu_index=0, as_interwal_probki=0.5, as_callback_probka=None):
-        #
-        #Przygotowuje obiekt monitorujący.
-        #as_gpu_index:
-        #    Indeks monitorowanej karty NVIDIA. Wartość 0 oznacza pierwszą kartę.
-        #as_interwal_probki:
-        #    Przerwa pomiędzy kolejnymi odczytami GPU.
 
-        # Numer karty GPU odczytywanej przez nvidia-smi.
+        # Indeks karty przekazywany do parametru --id programu nvidia-smi.
         self.as_gpu_index = as_gpu_index
 
-        # Odstęp pomiędzy próbkami telemetrii.
+        # Docelowy odstęp pomiędzy kolejnymi cyklami pomiarowymi.
         self.as_interwal_probki = as_interwal_probki
 
-        #Call back wywoływany po pobraniu kazdej próbki GPU
+        # Funkcja umożliwiająca przekazanie próbki do innego modułu.
         self.as_callback_probka = as_callback_probka
 
-        # Lista wszystkich poprawnie pobranych próbek GPU.
+        # Przechowywanie wszystkich prawidłowo pobranych próbek GPU.
         self.as_probki = []
 
-        # Lista błędów, które wystąpiły podczas monitorowania.
+        # Przechowywanie błędów odczytu i obsługi callbacku.
+        # Pojedynczy błąd nie powoduje zatrzymania monitorowania. 
         self.as_bledy = []
 
-        # Event umożliwiający zatrzymanie pętli monitorującej.
+        # Zdarzenie współdzielone między wątkiem głównym i monitorującym.
         self._as_stop_event = threading.Event()
 
-        # Referencja do wątku monitorującego.
+        # Referencja do wątku wykorzystywana do kontroli jego stanu oraz oczekiwania na zakończenie monitorowania.
         self._as_thread = None
 
-        # Czas rozpoczęcia monitorowania.
+        # Czas odniesienia używany do wyznaczania czasu względnego próbki.
         self._as_start_time = None
 
-        # Wyszukanie programu nvidia-smi w zmiennej PATH.
+        # Wyszukanie programu nvidia-smi w katalogach zmiennej PATH.
         self.as_nvidia_smi_path = shutil.which(
             "nvidia-smi"
         )
@@ -51,12 +55,16 @@ class as_NvidiaGpuMonitor:
     #Sprawdza, czy istnieje nvidia-smi i czy może pobrać próbkę GPU
     #--------------
     def as_walidacja(self):
-        """ Sprawdza, czy program nvidia-smi jest dostępny i czy możliwe jest pobranie jednej próbki GPU."""
+        """
+        Sprawdzanie dostepnosci programu nvidia-smi oraz wykonanie pojedynczego odczytu testowego przed rozpoczeciem benchmarku.
+
+        Zwracanie probki umozliwia jednoczesne potwierdzenie dostepu do wskazanej karty i wysietlenie jej podstawowych danych.
+        """
 
         if self.as_nvidia_smi_path is None:
             raise FileNotFoundError("Nie znaleziono nvidia-smi.")
 
-        # Testowy odczyt wykonywany przed benchmarkiem.
+        # Odczyt testowy wykonywany przed uruchomieniem renderowania.
         as_sample = self._as_read_gpu_data()
 
         if as_sample is None:
@@ -70,17 +78,18 @@ class as_NvidiaGpuMonitor:
     #--------------
     @staticmethod
     def _as_parse_number(as_value):
-        """Jeśli wartość jest niedostępna albo niepoprawna, funkcja zwraca None. """
+        """
+        Konwersja tekstowej wartosci telemetrii do typu float. 
+        """
 
-        # Usunięcie spacji z początku i końca napisu.
+        # Usunięcie białych znaków z początku i końca wartości.
         as_cleaned_value = as_value.strip()
 
-        # nvidia-smi może zwracać tekst zamiast liczby,
-        # jeśli dany parametr nie jest obsługiwany.
+        #  Obsługa oznaczeń zwracanych przez nvidia-smi w przypadku braku wsparcia dla danego parametru.
         if as_cleaned_value in ("N/A", "[N/A]", "Not Supported", "",):
             return None
 
-        # Zamiana przecinka dziesiętnego na kropkę.
+        # Ujednolicenie separatora dziesiętnego przed konwersją.
         as_cleaned_value = as_cleaned_value.replace(",", ".",)
 
         try:
@@ -94,10 +103,14 @@ class as_NvidiaGpuMonitor:
     #Odpowiada za wykonanie pojedyńczego odczytu parametrów GPU.
     #----------------
     def _as_read_gpu_data(self):
-        """ Zwraca słownik zawierający nazwę GPU, moc, temperaturę, wykorzystanie i pamięć VRAM. """
+        """ 
+        Pobieranie pojedynczej próbki telemetrii z programu nvidia-smi. 
+        Zwracanie słownika zawierającego nazwę GPU, pobór mocy, temperaturę, wykorzystanie GPU i wykorzystanie pamięci VRAM.
+        Zwracanie None w przypadku nieudanego odczytu.
+        """
 
-        # Polecenie przekazane do programu nvidia-smi.
-        as_command = [
+        # Wymuszenie formatu CSV bez nagłówka i bez jednostek upraszcza późniejsze przetwarzanie odpiwiedzi.
+        as_komenda = [
             self.as_nvidia_smi_path,
             f"--id={self.as_gpu_index}",
             (
@@ -114,7 +127,7 @@ class as_NvidiaGpuMonitor:
         try:
             # Uruchomienie nvidia-smi i pobranie wyniku.
             as_wynik = subprocess.run(
-                as_command,
+                as_komenda,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -131,29 +144,28 @@ class as_NvidiaGpuMonitor:
 
                 return None
 
-            # Pobranie pierwszego wiersza odpowiedzi.
+            # Rozdzielenie odpowiedzi na wiersze i wybranie pierwszego wiersza odpowiadającego wskazanej karcie.
             as_linie_wyjscia = (
                 as_wynik.stdout
                 .strip()
                 .splitlines()
             )
 
-            # Zabezpieczenie przed pustą odpowiedzią.
             if not as_linie_wyjscia:
                 self.as_bledy.append("Program nvidia-smi zwrócił pustą odpowiedź.")
                 return None
 
             as_linia_wyjscia = (as_linie_wyjscia[0])
 
-            # Podział wyniku CSV na osobne wartości.
+            # Rozdzielenie odpowiedzi CSV na pięć oczekiwanych pól.
             as_wartosci = [as_wartosc.strip() for as_wartosc in as_linia_wyjscia.split(",")]
 
-            # Oczekujemy dokładnie pięciu parametrów.
+            # Wykrywanie niezgodności pomiędzy zapytaniem a struktura odpowiedzi programu nvidia-smi
             if len(as_wartosci) != 5:
                 self.as_bledy.append("Nieprawidłowa liczba wartości: "f"{as_linia_wyjscia}")
                 return None
 
-            # Zwrócenie jednej próbki jako słownika.
+            # Utworzenie ujednoliconej struktury próbki w postaci słownika.
             return {
                 "as_nazwa_gpu": as_wartosci[0],
                 "as_moc_w": self._as_parse_number(as_wartosci[1]),
@@ -177,55 +189,65 @@ class as_NvidiaGpuMonitor:
     #Pętla monitorowania pobiera próbki w osobnym wątku
     #-------------
     def _as_monitoring_loop(self):
-        #
-        #Każda próbka otrzymuje:
-        #- czas względny od uruchomienia monitoringu,
-        #- bezwzględny znacznik czasu UNIX.
+        """
+        Wykonywanie kolejnych odczytów GPU do momentu ustawienia zdarzenia zatrzymujacego.
+        Kazdej probce przypisywane jest czas wzgledy od uruchomienia monitora oraz bezwzgledny znacznik czasu UNIX.
+        """
 
         while not self._as_stop_event.is_set():
-
+            # Zapisanie początku cyklu umożliwia uwzględnienie czasu
+            # wykonywania nvidia-smi w obliczeniu kolejnego opóźnienia.
             as_poczatek_cyklu = time.perf_counter()
 
+            # Znacznik UNIX przed odczytem służący do późniejszego wyznaczenia przybliżonego środka pomiaru.
             as_unix_przed_odczytem = time.time()
 
             as_dane_gpu = self._as_read_gpu_data()
 
-            # Czas względny do mierzenia przebiegu pomiaru.
+            # Czas końca odczytu według zegara monotonicznego.
             as_czas_po_odczycie = time.perf_counter()
 
-            # Czas UNIX pozwalający porównać próbkę ze znacznikami utworzonymi przez Blender.
+            # Czas końca odczytu według zegara systemowego UNIX.
             as_unix_po_odczycie = time.time()
 
-
             if as_dane_gpu is not None:
+                # Przyjęcie środka przedziału odczytu jako przybliżonego momentu, którego dotyczą zwrócone dane GPU.
                 as_czas_probkowania = (
                     as_poczatek_cyklu + as_czas_po_odczycie) / 2
 
                 as_znacznik_czasu_unix_s = (
                     as_unix_przed_odczytem + as_unix_po_odczycie) / 2
 
+                # Czas względny wykorzystywany na osi X wykresów całego procesu Blender.
                 as_czas_trwania = as_czas_probkowania - self._as_start_time
 
                 as_dane_gpu["as_czas_s"] = as_czas_trwania
+
+                # Znacznik UNIX umożliwiający wybór próbek znajdujących się pomiędzy render_init i render_complete.
                 as_dane_gpu["as_znacznik_czasu_unix_s"] = as_znacznik_czasu_unix_s
 
                 self.as_probki.append(as_dane_gpu)
 
                 if self.as_callback_probka is not None:
                     try:
+                        # Przekazanie kopii chroni probke zapisana w monitorze przed przypadkowa modyfikacja w module odbierajacym callback.
                         self.as_callback_probka(as_dane_gpu.copy())
 
                     except Exception as as_blad:
+                        # Blad aktualizacji GUI nie zatrzymuje dalszego zbierania probek GPU
                         self.as_bledy.append(
                             f"Wyjątek w callbacku próbki: {as_blad}"
                         )
 
+            # Obliczenie czasu zuzytego przez pelen cykl, w tym uruchomienie i odczyt programu nvidia-smi
             as_czas_cyklu = time.perf_counter() - as_poczatek_cyklu
 
+            # Skrocenie oczekiwania o czas wykonania odczytu pozwala utrzymac odstepy miedzy poczatkami kolejnych cykli
             as_pozostaly_czas = max(0.0, (
                 self.as_interwal_probki - as_czas_cyklu
             ))
 
+            # event.wait() umozliwia natychmiastowe przerwanie pauzy po zgloszeniu zadania zatrzymania
             self._as_stop_event.wait(as_pozostaly_czas)
     #-----------------------------------------------------------------------------------
 
@@ -233,10 +255,11 @@ class as_NvidiaGpuMonitor:
     #Monitorowania GPU
     #-----------------
     def as_start(self):
-        """Rozpoczyna monitorowanie GPU."""
+        """
+        Rozpoczynanie monitorowania GPU w osobnym wątku.
+        """
 
-        # Ochrona przed uruchomieniem drugiego
-        # wątku monitorującego w tym samym obiekcie.
+        # Ochrona przed uruchomieniem drugiego wątku monitorującego w tym samym obiekcie.
         if (self._as_thread is not None and self._as_thread.is_alive()):
             raise RuntimeError("Monitoring GPU jest już uruchomiony.")
 
@@ -250,14 +273,13 @@ class as_NvidiaGpuMonitor:
         # Zapamiętanie czasu rozpoczęcia monitorowania.
         self._as_start_time = time.perf_counter()
 
-        # Utworzenie osobnego wątku monitorującego.
+        # Uruchomienie watku deamon zapobiega utrzymywaniu procesu Pythona wyłącznie przez aktywny watek monitorujacy
         self._as_thread = threading.Thread(
             target=self._as_monitoring_loop,
             name="as_NvidiaGpuMonitor",
             daemon=True,
         )
 
-        # Uruchomienie wątku.
         self._as_thread.start()
     #----------------------------------------------------------------------
 
@@ -265,15 +287,19 @@ class as_NvidiaGpuMonitor:
     #Zatrzymanie monitoringu i zebranie danych
     #-------------------
     def as_stop(self):
-        """Zatrzymuje monitoring GPU i zwraca kopię zebranych próbek."""
+        """
+        Zgłaszanie żądania zatrzymania, oczekiwanie na zakończenie wątku oraz zwracanie kopii zebranych próbek.
+        """
 
         # Przekazanie do wątku sygnału zatrzymania.
         self._as_stop_event.set()
 
-        # Oczekiwanie na zakończenie wątku.
         if self._as_thread is not None:
+            # Ograniczenie czasu oczekiwania zapobiega zablokowaniu aplikacji przy problemie z watkiem.
             self._as_thread.join(timeout=10)
+            if self._as_thread.is_alive():
+                self.as_bledy.append("Wątek monitorowania GPU nie zakończył działania w wymaganym czasie.")
 
-        # copy() chroni listę przechowywaną w obiekcie przed przypadkową zmianą poza klasą.
+        # Zwrocenie kopii listy zapobiega przypadkowej zmianie wewnetrznej kolekcji monitora przez kod wywolujacy
         return self.as_probki.copy()
     #-------------------------------------------------------------------------------

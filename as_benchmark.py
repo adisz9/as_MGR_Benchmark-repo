@@ -25,7 +25,10 @@ from datetime import datetime
 from pathlib import Path
 
 # Monitorowanie telemetrii GPU za pomocą nvidia-smi.
-from as_monitor_gpu import as_NvidiaGpuMonitor
+from as_monitor_gpu import (
+    as_NvidiaGpuMonitor,
+    as_pobierz_sciezke_nvidia_smi
+)
 
 # Obliczanie statystyk energetycznych i kosztu renderowania.
 from as_analiza import (
@@ -43,6 +46,17 @@ from as_wykresy import (
 
 # Moduł z pobieraniem i tworzeniem katalogu projektowego
 from as_sciezki import (as_pobierz_katalog_zasobow)
+
+#----------------
+# Wyznaczenie flagi ukrywajacej okno konsoli
+#----------------
+def as_pobierz_flage_ukrytego_okna():
+    
+    if os.name == "nt":
+        return subprocess.CREATE_NO_WINDOW
+
+    return 0
+#------------------------------------------------------
 
 #--------------------
 #Część konfiguracyjna
@@ -250,7 +264,10 @@ def as_zbierz_info_srodowiskowe(
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=as_przerwa_s
+            timeout=as_przerwa_s,
+            creationflags=(
+                as_pobierz_flage_ukrytego_okna()
+            )
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -322,9 +339,19 @@ def as_get_nvidia_info_gpu():
     """
     Odczytanie nazwy GPU, wersji sterownika, wersji VBIOS i całkowitej pamięci VRAM za pomocą nvidia-smi.
     """
+    as_sciezka_nvidia_smi = (as_pobierz_sciezke_nvidia_smi())
+
+    if as_sciezka_nvidia_smi is None:
+        return {
+            "as_indeks": as_GPU_INDEX,
+            "as_nazwa": None,
+            "as_wersja_sterownika": None,
+            "as_wersja_vbios": None,
+            "as_cala_pamiec_mb": None
+        }
 
     as_komenda = [
-        "nvidia-smi",
+        str(as_sciezka_nvidia_smi),
         f"--id={as_GPU_INDEX}",
         (
             "--query-gpu="
@@ -757,7 +784,8 @@ def as_renderowanie_blender(
         # Uruchomienie asynchornicznego procesu umożliwiającego równoległe monitorowanie GPU i obsługę żądania Stop. 
         as_AKTUALNY_PROCES = subprocess.Popen(
             as_polecenie_blender,
-            env=as_proces_srodowisko
+            env=as_proces_srodowisko,
+            creationflags=(as_pobierz_flage_ukrytego_okna())
         )
 
         if as_monitor is not None:
@@ -804,9 +832,10 @@ def as_renderowanie_blender(
             f"Liczba zebranych próbek GPU: {len(as_probki_gpu)}"
         )
 
-        if as_monitor.as_bledy:
+        if as_monitor.as_bledy and as_monitor.as_bledy:
             print(
-                f"Liczba błędów odczytu GPU: {len(as_monitor.as_bledy)}"
+                "Liczba błędów odczytu GPU: "
+                f"{len(as_monitor.as_bledy)}"
             )
 
     as_znaczniki_renderowania = as_odczytaj_znaczniki_blender(

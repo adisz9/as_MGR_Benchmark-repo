@@ -110,7 +110,7 @@ as_OBSERWATOR_SKRYPT_BLENDER = (
 as_NAZWA_APLIKACJI = "Benchmark karty graficznej NVIDIA za pomocą Blendera"
 
 #Wersja aplikacji
-as_WERSJA_APLIKACJI = "0.13.0"
+as_WERSJA_APLIKACJI = "1.0"
 #---------------------------------------------------------------------
 
 

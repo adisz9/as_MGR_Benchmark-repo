@@ -40,6 +40,10 @@ from as_wykresy import (
     as_utworz_wykresy_fazy_renderowania,
     as_utworz_wykresy_porownawcze_fazy_renderowania,
 )
+
+# Moduł z pobieraniem i tworzeniem katalogu projektowego
+from as_sciezki import (as_pobierz_katalog_zasobow)
+
 #--------------------
 #Część konfiguracyjna
 #--------------------
@@ -81,7 +85,7 @@ as_INTERWAL_PROBKI = 0.5
 as_CENA_ZA_KWH = 1.5
 
 #Ścieżka folderu projektowego
-as_FOLDER_PROJEKTOWY = Path(__file__).resolve().parent
+as_FOLDER_PROJEKTOWY = (as_pobierz_katalog_zasobow())
 
 #Skrypy działania obserwatora renderu
 as_OBSERWATOR_SKRYPT_BLENDER = (

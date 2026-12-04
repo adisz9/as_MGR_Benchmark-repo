@@ -7,11 +7,79 @@ wykonywanie renderowania i rejestorwanie parametrów karty graficznej.
 Każdej próbce przypisywany jest czas względny od uruchomienia monitorowania praz bezwzględny znacznil
 czasu UNIX. 
 """
+import os
 import shutil
 import subprocess
 import threading
 import time
+from pathlib import Path
 
+
+#------
+# Pobranie ustawien ukrytego procesu
+#------
+def as_pobierz_ustawienia_ukrytego_procesu():
+    """
+    Przygotowanie ustaawień procesu uruchomianego bez widocznego okna konsoli w systemie Windows.
+    """
+    if os.name != "nt":
+        return 0, None
+
+    as_startupinfo = subprocess.STARTUPINFO()
+    as_startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    as_startupinfo.wShowWindow = subprocess.SW_HIDE
+
+    return(
+        subprocess.CREATE_NO_WINDOW,
+        as_startupinfo
+    )   
+#----------------------------------
+
+#------
+# Pobranie sciezki nvidia-smi
+#------
+def as_pobierz_sciezke_nvidia_smi():
+    """
+    Wyszukiwanie programu nvidia-smi w zmiennej PATH oraz w standardowych katalogach sterownika NVIDIA.
+    """
+
+    #Pierwsza próba wyszukania programu w zmiennej PATH.
+    as_sciezka_z_path = shutil.which("nvidia-smi")
+
+    if as_sciezka_z_path:
+        return Path(as_sciezka_z_path)
+
+    # Przygotowanie typowych lokalizacji programu nvidia-smi na Windows.
+    as_kandydaci = []
+
+    as_katalog_windows = os.environ.get("WINDIR")
+
+    if as_katalog_windows:
+        as_kandydaci.append(
+            Path(as_katalog_windows)
+            / "System32"
+            / "nvidia-smi.exe"
+        )
+
+    as_pliki_programow = (
+        os.environ.get("ProgramW6432") or
+        os.environ.get("ProgramFiles")
+    )
+
+    if as_pliki_programow:
+        as_kandydaci.append(
+            Path(as_pliki_programow)
+            / "NVIDIA Corporation"
+            / "NVSMI"
+            / "nvidia-smi.exe"
+        )
+
+    # Zwrócenie pierwszego istniejącego pliku.
+    for as_sciezka in as_kandydaci:
+        if as_sciezka.is_file():
+            return as_sciezka
+        
+    return None
 
 class as_NvidiaGpuMonitor:
     """
@@ -47,10 +115,7 @@ class as_NvidiaGpuMonitor:
         self._as_start_time = None
 
         # Wyszukanie programu nvidia-smi w katalogach zmiennej PATH.
-        self.as_nvidia_smi_path = shutil.which(
-            "nvidia-smi"
-        )
-
+        self.as_nvidia_smi_path = (as_pobierz_sciezke_nvidia_smi())
     #--------------
     #Sprawdza, czy istnieje nvidia-smi i czy może pobrać próbkę GPU
     #--------------
@@ -62,7 +127,15 @@ class as_NvidiaGpuMonitor:
         """
 
         if self.as_nvidia_smi_path is None:
-            raise FileNotFoundError("Nie znaleziono nvidia-smi.")
+            raise FileNotFoundError(
+                "Nie znaleziono programu nvidia-smi.exe.\n\n"
+                "Sprawdzone zostały:\n"
+                "- zmienna środowiskowa PATH,\n"
+                "- C:\\Windows\\System32\\nvidia-smi.exe,\n"
+                "- C:\\Program Files\\NVIDIA Corporation\\"
+                "NVSMI\\nvidia-smi.exe.\n\n"
+                "Sprawdź, czy sterownik NVIDIA jest prawidłowo zainstalowany."
+            )    
 
         # Odczyt testowy wykonywany przed uruchomieniem renderowania.
         as_sample = self._as_read_gpu_data()
@@ -111,7 +184,7 @@ class as_NvidiaGpuMonitor:
 
         # Wymuszenie formatu CSV bez nagłówka i bez jednostek upraszcza późniejsze przetwarzanie odpiwiedzi.
         as_komenda = [
-            self.as_nvidia_smi_path,
+            str(self.as_nvidia_smi_path),
             f"--id={self.as_gpu_index}",
             (
                 "--query-gpu="
@@ -125,6 +198,8 @@ class as_NvidiaGpuMonitor:
         ]
 
         try:
+
+            as_flaga_utworzenia, as_startupinfo = as_pobierz_ustawienia_ukrytego_procesu()
             # Uruchomienie nvidia-smi i pobranie wyniku.
             as_wynik = subprocess.run(
                 as_komenda,
@@ -133,7 +208,10 @@ class as_NvidiaGpuMonitor:
                 encoding="utf-8",
                 errors="replace",
                 timeout=5,
+                creationflags=as_flaga_utworzenia,
+                startupinfo=as_startupinfo
             )
+
 
             # Kod inny niż 0 oznacza błąd programu.
             if as_wynik.returncode != 0:

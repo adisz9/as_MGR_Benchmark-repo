@@ -1,0 +1,29 @@
+# Pliki tymczasowe Pythona
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Środowiska wirtualne
+.venv/
+venv/
+env/
+
+# Pliki generowane przez PyInstaller
+build/
+dist/
+
+# Lokalne ustawienia aplikacji
+ustawienia_app.json
+*.tmp
+
+# Katalogi z wynikami benchmarków
+as_wyniki/
+
+# Konfiguracja edytorów
+.vscode/
+.idea/
+
+# Pliki systemowe
+.DS_Store
+Thumbs.db

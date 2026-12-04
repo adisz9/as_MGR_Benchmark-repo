@@ -27,12 +27,15 @@ from tkinter import filedialog, messagebox, ttk
 # Moduł z funkcjami benchmarku, który jest uruchamiany w osobnym wątku
 import as_benchmark
 
+# Moduł z pobieraniem i tworzeniem katalogu projektowego
+from as_sciezki import (as_pobierz_katalog_danych)
+
 # Katalog, w którym znajuje się uruchomiony plik mian.py, zastosowanie Path(__file__).resolve().parent 
 # pozwala na uruchomienie programu z dowolnego katalogu
 as_FOLDER_PROJEKTOWY = Path(__file__).resolve().parent
 
 # Plik przechowuje ostatnio używane ustawienia formularza GUI
-as_PLIK_USTAWIEN_PATH =(as_FOLDER_PROJEKTOWY / "ustawienia_app.json")
+as_PLIK_USTAWIEN_PATH = (as_pobierz_katalog_danych() / "ustawienia_app.json")
 
 
 class as_Przekazanie_Komunikatow_Z_Benchmarku:

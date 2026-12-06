@@ -38,3 +38,16 @@ def as_pobierz_katalog_danych():
 
     return as_katalog
 #---------------------------------------------------------
+
+#----
+# Sciezka wybranego zasobu
+#----
+def as_pobierz_sciezke_zasobu(as_sciezka_wzgledna):
+    """
+    Wyznaczenie pełnej ścieżki wybranego zasobu.
+    """
+
+    return (
+        as_pobierz_katalog_zasobow() / as_sciezka_wzgledna
+    )
+#---------------------------------------------

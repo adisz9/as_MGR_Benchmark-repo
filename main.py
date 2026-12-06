@@ -28,7 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 import as_benchmark
 
 # Moduł z pobieraniem i tworzeniem katalogu projektowego
-from as_sciezki import (as_pobierz_katalog_danych)
+from as_sciezki import (as_pobierz_katalog_danych, as_pobierz_sciezke_zasobu)
 
 # Katalog, w którym znajuje się uruchomiony plik mian.py, zastosowanie Path(__file__).resolve().parent 
 # pozwala na uruchomienie programu z dowolnego katalogu
@@ -36,6 +36,8 @@ as_FOLDER_PROJEKTOWY = Path(__file__).resolve().parent
 
 # Plik przechowuje ostatnio używane ustawienia formularza GUI
 as_PLIK_USTAWIEN_PATH = (as_pobierz_katalog_danych() / "ustawienia_app.json")
+
+import ctypes
 
 
 class as_Przekazanie_Komunikatow_Z_Benchmarku:
@@ -1849,13 +1851,81 @@ class as_Aplikacja_Benchmark:
         self.as_logi_popup_text = None
     #----------------------------------------
 
+#---
+# Identyfikator aplikacji
+#---
+def as_ustaw_id_aplikacji_windows():
+    if os.name != "nt":
+        return
+
+    as_id_aplikacji = (
+        "AdrianSzymala."
+        "ASGPUBENCHMARK."
+        "1.0"
+    )
+
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            as_id_aplikacji
+        )
+    except (AttributeError, OSError):
+        pass
+#-------------------------------------
+
 def as_main():
-    
+    # Identyfikator należy ustawić przed utworzeniem
+    # głównego okna aplikacji.
+    as_ustaw_id_aplikacji_windows()
+
     as_root = tk.Tk()
 
-    as_aplikacja = as_Aplikacja_Benchmark(as_root)
+    as_sciezka_ikony_png = (
+        as_pobierz_sciezke_zasobu(
+            "assets/as_gpu_benchmark.png"
+        )
+    )
+
+    try:
+        if not as_sciezka_ikony_png.is_file():
+            raise FileNotFoundError(
+                "Nie znaleziono pliku ikony:\n"
+                f"{as_sciezka_ikony_png}"
+            )
+
+        as_ikona_okna = tk.PhotoImage(
+            file=str(as_sciezka_ikony_png)
+        )
+
+        # True powoduje zastosowanie ikony do okna głównego
+        # oraz kolejnych okien Toplevel.
+        as_root.iconphoto(
+            True,
+            as_ikona_okna,
+        )
+
+        # Zachowanie referencji zapobiega usunięciu obrazu
+        # przez mechanizm zwalniania pamięci Pythona.
+        as_root.as_ikona_okna = as_ikona_okna
+
+    except (
+        tk.TclError,
+        OSError,
+    ) as as_blad_ikony:
+        messagebox.showwarning(
+            "Nie ustawiono ikony",
+            (
+                "Nie udało się ustawić ikony okna.\n\n"
+                f"Ścieżka: {as_sciezka_ikony_png}\n\n"
+                f"Błąd: {as_blad_ikony}"
+            ),
+        )
+
+    as_aplikacja = as_Aplikacja_Benchmark(
+        as_root
+    )
 
     as_root.mainloop()
+
 
 if __name__ == "__main__":
     as_main()

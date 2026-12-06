@@ -5,7 +5,7 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[],
-    datas=[('as_obserwator_renderowania_blender.py', '.')],
+    datas=[('assets/as_gpu_benchmark.png', 'assets'), ('as_obserwator_renderowania_blender.py', '.')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},
@@ -22,7 +22,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='AS_GPU_Benchmark',
+    name='AS_GPU_Benchmark_v1_0',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -35,4 +35,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=['assets/as_gpu_benchmark.ico'],
 )
